@@ -20,6 +20,32 @@ Questo progetto nasce con finalità **didattiche**, per dimostrare la capacità 
 
 L’aspetto “D&D” è il **contesto applicativo**, scelto per rendere il progetto realistico e interessante.
 
+## 🖼️ Screenshot
+
+### Encounter Manager
+
+![Encounter](screenshots/D201.png)
+
+### Items
+
+![Items](screenshots/D202.png)
+
+### Spells
+
+![Spells](screenshots/D203.png)
+
+### Monsters
+
+![Monsters](screenshots/D204.png)
+
+### Character Creator
+
+![Spells](screenshots/D205.png)
+
+### Dice Roller
+
+![Dice Roller](screenshots/D206.png)
+
 ---
 
 ## **Tech Stack**
@@ -47,7 +73,7 @@ L’aspetto “D&D” è il **contesto applicativo**, scelto per rendere il prog
 
 ---
 
-## Struttura del progetto
+## **Struttura del progetto**
 
 ```txt
 src/
