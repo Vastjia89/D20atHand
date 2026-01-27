@@ -1,0 +1,1 @@
+import{n as e,o as t}from"./index-BsHOHCNc.js";var n=t();function r(){let t=(0,n.useContext)(e);if(!t)throw Error(`useApp must be used within <AppProvider />`);return t}export{r as t};
