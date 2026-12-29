@@ -1,78 +1,99 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { listSpells, type ApiListItem } from "../../shared/api/dndApi";
+import { useMemo } from "react";
+import { Sparkles } from "lucide-react";
+import { FilterPanel } from "../../shared/components/FilterPanel";
+import { ResourceList } from "../../shared/components/ResourceList";
+import { isCaster, maxSpellLevel } from "../../shared/srd/classes";
+import { SRD_CLASSES } from "../../shared/srd/srd";
+import type { Spell } from "../../shared/srd/types";
+import { useSrd } from "../../shared/srd/useSrd";
+import { ClassSelect } from "../classFilter/ClassSelect";
+import { useClassFilter } from "../classFilter/useClassFilter";
+import { useUI } from "../ui/hooks/useUI";
+
+const CASTERS = SRD_CLASSES.filter(isCaster);
+const LEVEL_NAMES = ["Trucchetti", ...Array.from({ length: 9 }, (_, i) => `${i + 1}° livello`)];
+const groupOf = (spell: Spell) => LEVEL_NAMES[spell.level];
 
 export default function SpellsPage() {
-  const [items, setItems] = useState<ApiListItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string>("");
-  const [query, setQuery] = useState<string>("");
+  const { openDrawer } = useUI();
+  const { data, error } = useSrd("spells");
+  const filter = useClassFilter();
+  const { params, update, className, character, level } = filter;
 
-  // useEffect: fetch al mount
-  useEffect(() => {
-    let cancelled = false;
+  // Tutto quello che la classe può lanciare a quel livello
+  const available = useMemo(() => {
+    if (!data || !className) return data;
+    const max = level === null ? 9 : maxSpellLevel(className, level);
+    const key = className.toLowerCase();
+    return data.filter((spell) => spell.classes.includes(key) && spell.level <= max);
+  }, [data, className, level]);
 
-    async function run() {
-      setLoading(true);
-      setError("");
+  const levels = LEVEL_NAMES.map((_, i) => i).filter((i) => available?.some((spell) => spell.level === i));
+  const wanted = params.get("livello");
+  const spellLevel = wanted !== null && levels.includes(Number(wanted)) ? Number(wanted) : null;
+  const items = spellLevel === null ? available : available?.filter((spell) => spell.level === spellLevel) ?? null;
 
-      try {
-        const data = await listSpells();
-        if (!cancelled) setItems(data.results);
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Unknown error");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
+  const who = character?.name ?? className;
+  let hint = "";
+  if (className && !isCaster(className)) {
+    hint = `Nello SRD la classe ${className} non ha una lista di incantesimi.`;
+  } else if (className && level !== null) {
+    const max = maxSpellLevel(className, level);
+    hint = max < 0
+      ? `${who} ottiene i primi incantesimi al 2° livello.`
+      : `${who} al ${level}° livello può lanciare incantesimi fino al ${max}° livello. Quelli extra di sottoclasse o razza non sono inclusi.`;
+  }
 
-    run();
-    return () => {
-      cancelled = true; // evita setState se la pagina si smonta
-    };
-  }, []);
-
-  // useCallback: handler stabile (utile quando lo passi a componenti memoizzati)
-  const onChangeQuery = useCallback((value: string) => {
-    setQuery(value);
-  }, []);
-
-  // useMemo: filtro efficiente (evita ricalcoli inutili ad ogni render)
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((s) => s.name.toLowerCase().includes(q));
-  }, [items, query]);
+  const active = [
+    who ?? "",
+    className && !character && level !== null ? `personaggio di ${level}° livello` : "",
+    spellLevel === null ? "" : `incantesimi: ${LEVEL_NAMES[spellLevel].toLowerCase()}`,
+  ].filter(Boolean);
 
   return (
     <section>
-      <header style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-        <h2 style={{ margin: 0 }}>Spells</h2>
-
-        <input
-          value={query}
-          onChange={(e) => onChangeQuery(e.target.value)}
-          placeholder="Search spell..."
-          style={{ flex: 1, padding: 8 }}
-        />
+      <header className="pageHeader">
+        <h2 className="pageTitle">Incantesimi</h2>
       </header>
-
-      {loading && <p>Loading spells...</p>}
-      {error && <p style={{ color: "crimson" }}>Error: {error}</p>}
-
-      {!loading && !error && (
-        <p style={{ opacity: 0.8 }}>
-          Showing {filtered.length} / {items.length}
-        </p>
-      )}
-
-      <ul style={{ display: "grid", gap: 8, paddingLeft: 16 }}>
-        {filtered.map((s) => (
-          <li key={s.index}>
-            <Link to={`/spells/${s.index}`}>{s.name}</Link>
-          </li>
-        ))}
-      </ul>
+      <ResourceList
+        items={items}
+        total={data?.length}
+        error={error}
+        renderIcon={() => <Sparkles size={14} className="muted" />}
+        label="incantesimi"
+        placeholder="Cerca incantesimo nel compendio..."
+        onOpen={(id) => openDrawer("spell", id)}
+        groupOf={groupOf}
+        groups={LEVEL_NAMES}
+        filters={
+          <>
+            <FilterPanel active={active} onReset={() => update({ pg: "", classe: "", liv: "", livello: "" })}>
+              <div className="resourceFilters">
+                <ClassSelect filter={filter} classes={CASTERS} withLevel />
+                {levels.length > 0 && (
+                  <div className="levelChips" role="group" aria-label="Livello dell'incantesimo">
+                    <button className={`tabButton ${spellLevel === null ? "active" : ""}`} aria-pressed={spellLevel === null} onClick={() => update({ livello: "" })}>
+                      Tutti
+                    </button>
+                    {levels.map((i) => (
+                      <button
+                        key={i}
+                        className={`tabButton ${spellLevel === i ? "active" : ""}`}
+                        aria-pressed={spellLevel === i}
+                        aria-label={LEVEL_NAMES[i]}
+                        onClick={() => update({ livello: String(i) })}
+                      >
+                        {i === 0 ? "Trucchetti" : `${i}°`}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </FilterPanel>
+            {hint && <p className="filterHint">{hint}</p>}
+          </>
+        }
+      />
     </section>
   );
 }

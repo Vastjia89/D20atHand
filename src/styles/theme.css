@@ -10,6 +10,7 @@
 
   --gold:#b38a3a;
   --gold-2:#6f5320;
+  --color-gold:#ffd700; /* titoli, elementi attivi, pulsanti principali */
 
   --ember:#ff5a1f;
   --ember-2:#ff7a2a;
@@ -24,7 +25,6 @@
   --border-2: 1px solid rgba(255,90,31,.10);
 
   --grid-gap: 14px;
-  --topbar-h: 70px;
 
   /* === Background tuning === */
   --bg-scale: 1.50;       /* 1 = esattamente contain; 1.1 = più grande senza arrivare a cover */
@@ -54,6 +54,20 @@ input, select, textarea{
   background: rgba(10,10,14,.70);
   color: var(--text);
   outline: none;
+}
+
+/* :where = peso zero: qualsiasi classe può cambiare questo aspetto di base */
+:where(button){
+  border: 1px solid rgba(255,255,255,.15);
+  border-radius: 8px;
+  background: rgba(255,255,255,.06);
+  color: var(--text);
+  cursor: pointer;
+}
+
+:where(a, button, summary, [tabindex]):focus-visible{
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
 }
 
 input:focus, select:focus, textarea:focus{

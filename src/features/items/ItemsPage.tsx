@@ -1,115 +1,112 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import {
-  listEquipment,
-  listEquipmentCategories,
-  listMagicItems,
-  listWeaponProperties,
-  type ApiListItem,
-} from "../../shared/api/dndApi";
+import { useMemo } from "react";
+import { FilterPanel } from "../../shared/components/FilterPanel";
+import { ResourceList } from "../../shared/components/ResourceList";
+import { Thumb } from "../../shared/components/Thumb";
+import { srdIcon } from "../../shared/icons/srdIcons";
+import { canAttune, canUseEquipment, magicItemKind, RARITIES, raritiesOf } from "../../shared/srd/classes";
+import type { Equipment, MagicItem, SrdRule } from "../../shared/srd/types";
+import { useSrd } from "../../shared/srd/useSrd";
+import { ClassSelect } from "../classFilter/ClassSelect";
+import { useClassFilter } from "../classFilter/useClassFilter";
+import { useUI } from "../ui/hooks/useUI";
+import { ITEM_TAB_LABELS, isItemsTab, type ItemsTab } from "./itemTabs";
 
-type ItemsTab = "equipment" | "equipment-categories" | "magic-items" | "weapon-properties";
+type Item = Equipment | MagicItem | SrdRule;
 
-const TABS: Array<{ id: ItemsTab; label: string }> = [
-  { id: "equipment", label: "Equipment" },
-  { id: "equipment-categories", label: "Equipment Categories" },
-  { id: "magic-items", label: "Magic Items" },
-  { id: "weapon-properties", label: "Weapon Properties" },
-];
+const TABS = Object.entries(ITEM_TAB_LABELS) as Array<[ItemsTab, string]>;
+const MANY_RARITIES = "Più rarità";
+
+const kindOf = (item: Item) => ("category" in item ? item.category : "type" in item ? magicItemKind(item) : "");
+/** L'equipaggiamento è diviso per categoria, gli oggetti magici per rarità. */
+function groupOf(item: Item): string {
+  if (!("type" in item)) return kindOf(item);
+  const rarities = raritiesOf(item);
+  return rarities.length > 1 ? MANY_RARITIES : rarities[0];
+}
+
+function canUse(className: string, item: Item): boolean {
+  if ("category" in item) return canUseEquipment(className, item);
+  return "type" in item ? canAttune(className, item) : true;
+}
+
+function usageHint(tab: ItemsTab, className: string | null): string {
+  if (!className) return "";
+  if (tab === "magic-items") {
+    return "Sono nascosti gli oggetti che richiedono la sintonia di un'altra classe. Per armi e armature magiche serve comunque la competenza.";
+  }
+  const druid = className === "Druido" ? " I druidi non usano armature e scudi di metallo." : "";
+  return `Sono nascoste le armi e le armature in cui la classe ${className} non ha competenza.${druid} Razza e sottoclasse possono aggiungerne altre.`;
+}
 
 export default function ItemsPage() {
-  const [params, setParams] = useSearchParams();
-  const tab = (params.get("tab") as ItemsTab) || "equipment";
+  const { openDrawer } = useUI();
+  const filter = useClassFilter();
+  const { params, update, className, character } = filter;
+  const requested = params.get("tab");
+  const tab = isItemsTab(requested) ? requested : "equipment";
+  const { data, error } = useSrd(tab);
+  const kind = params.get("tipo") ?? "";
+  const rarity = params.get("rarita") ?? "";
 
-  const [items, setItems] = useState<ApiListItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
+  const kinds = useMemo(() => [...new Set((data ?? []).map(kindOf))].filter(Boolean).sort((a, b) => a.localeCompare(b, "it")), [data]);
+  const items = useMemo(() => data?.filter((item: Item) =>
+    (!kind || kindOf(item) === kind) &&
+    (!rarity || !("type" in item) || raritiesOf(item).includes(rarity)) &&
+    (!className || canUse(className, item))) ?? null, [data, kind, rarity, className]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function run(currentTab: ItemsTab) {
-      setLoading(true);
-      setError("");
-      try {
-        const data =
-          currentTab === "equipment"
-            ? await listEquipment()
-            : currentTab === "equipment-categories"
-            ? await listEquipmentCategories()
-            : currentTab === "magic-items"
-            ? await listMagicItems()
-            : await listWeaponProperties();
-
-        if (!cancelled) setItems(data.results);
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Unknown error");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    run(tab);
-    return () => {
-      cancelled = true;
-    };
-  }, [tab]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((x) => x.name.toLowerCase().includes(q));
-  }, [items, query]);
+  const hint = usageHint(tab, className);
+  const active = [character?.name ?? className ?? "", kind, rarity].filter(Boolean);
 
   return (
-    <section style={{ display: "grid", gap: 12 }}>
-      <header style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <h2 style={{ margin: 0 }}>Items</h2>
-
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setParams({ tab: t.id })}
-              style={{
-                padding: "6px 10px",
-                borderRadius: 10,
-                border: "1px solid rgba(0,0,0,0.15)",
-                background: t.id === tab ? "rgba(255,90,31,.18)" : "rgba(12,12,18,.45)",
-                color: "var(--color-text)",
-                cursor: "pointer",
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
+    <section>
+      <header className="pageHeader">
+        <h2 className="pageTitle">Oggetti ed Equipaggiamento</h2>
+        <div className="tabRowContainer">
+          <div className="tabRow">
+            {TABS.map(([id, label]) => (
+              <button
+                key={id}
+                onClick={() => update({ tab: id, tipo: "", rarita: "" })}
+                className={`tabButton ${id === tab ? "active" : ""}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search..."
-          style={{ flex: 1, minWidth: 220, padding: 8 }}
-        />
       </header>
-
-      {loading && <p>Loading...</p>}
-      {error && <p style={{ color: "crimson" }}>Error: {error}</p>}
-
-      {!loading && !error && (
-        <p style={{ opacity: 0.8 }}>
-          Showing {filtered.length} / {items.length}
-        </p>
-      )}
-
-      <ul style={{ display: "grid", gap: 8, paddingLeft: 16 }}>
-        {filtered.map((x) => (
-          <li key={x.index}>
-            <Link to={`/items/${tab}/${x.index}`}>{x.name}</Link>
-          </li>
-        ))}
-      </ul>
+      <ResourceList<Item>
+        key={tab}
+        items={items}
+        total={data?.length}
+        error={error}
+        renderIcon={(item) => <Thumb imageKey={`items/${tab}/${item.id}`} icon={srdIcon(tab, item)} size={32} />}
+        label="voci"
+        placeholder={`Cerca in ${ITEM_TAB_LABELS[tab]}...`}
+        onOpen={(id) => openDrawer("item", `${tab}/${id}`)}
+        groupOf={tab === "weapon-properties" ? undefined : groupOf}
+        groups={tab === "weapon-properties" ? undefined : tab === "equipment" ? kinds : [...RARITIES, MANY_RARITIES]}
+        filters={tab !== "weapon-properties" && (
+          <>
+            <FilterPanel active={active} onReset={() => update({ pg: "", classe: "", liv: "", tipo: "", rarita: "" })}>
+              <div className="resourceFilters">
+                <ClassSelect filter={filter} />
+                <select aria-label="Tipo di oggetto" value={kind} onChange={(e) => update({ tipo: e.target.value })}>
+                  <option value="">Tutti i tipi</option>
+                  {kinds.map((k) => <option key={k}>{k}</option>)}
+                </select>
+                {tab === "magic-items" && (
+                  <select aria-label="Rarità" value={rarity} onChange={(e) => update({ rarita: e.target.value })}>
+                    <option value="">Tutte le rarità</option>
+                    {RARITIES.map((r) => <option key={r}>{r}</option>)}
+                  </select>
+                )}
+              </div>
+            </FilterPanel>
+            {hint && <p className="filterHint">{hint}</p>}
+          </>
+        )}
+      />
     </section>
   );
 }

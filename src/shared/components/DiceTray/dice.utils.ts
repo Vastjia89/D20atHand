@@ -1,4 +1,4 @@
-import type { RollMode, RollResult } from "./dice.types";
+import type { RollMode, RollOutcome, RollResult } from "./dice.types";
 
 // Parser per notazioni tipo: d20, 2d6+3, 1d8-1
 export function parseDiceNotation(input: string) {
@@ -74,4 +74,26 @@ export function rollDice(
     modifier,
     total,
   };
+}
+
+/** Cosa significa il tiro secondo lo SRD 5.1. Conta il numero naturale del d20, senza modificatore. */
+export function getOutcome(roll: RollResult): RollOutcome | null {
+  if (!roll.purpose || roll.purpose === "free") return null;
+  const natural = roll.chosen ?? roll.rolls[0];
+
+  if (roll.purpose === "attack") {
+    if (natural === 20) {
+      return { tone: "critical", title: "Colpo critico!", detail: "Colpisce sempre. Ora tira i danni con i dadi raddoppiati." };
+    }
+    if (natural === 1) {
+      return { tone: "failure", title: "Fallimento automatico", detail: "L'attacco manca sempre, qualunque sia la CA." };
+    }
+    return { tone: "plain", title: "Tiro per colpire", detail: "Colpisce se è pari o superiore alla CA del bersaglio." };
+  }
+
+  if (natural === 20) return { tone: "critical", title: "20 naturale!", detail: "Il personaggio recupera 1 punto ferita." };
+  if (natural === 1) return { tone: "failure", title: "1 naturale", detail: "Conta come due tiri salvezza contro morte falliti." };
+  return roll.total >= 10
+    ? { tone: "plain", title: "Superato", detail: "Un tiro salvezza contro morte superato." }
+    : { tone: "plain", title: "Fallito", detail: "Un tiro salvezza contro morte fallito." };
 }

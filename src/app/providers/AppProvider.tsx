@@ -1,89 +1,74 @@
-import { useEffect, useMemo, useReducer } from "react";
-import { appReducer, initialAppState } from "../state/app.reducer";
+import { useEffect, useMemo, useReducer, useState } from "react";
+import { rootReducer } from "../state/rootReducer";
+import { initialAppState } from "../state/initialState";
 import { AppContext } from "./AppContext";
-import type { AppState, AbilityScores, Speed, RosterEntity } from "../state/app.types";
+import { persistenceService } from "../../shared/persistence/persistence.service";
 
-const STORAGE_KEY = "d20-at-hand:appState";
-
-function defaultAbilities(): AbilityScores {
-  return { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
-}
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null;
-}
-
-function isSpeed(v: unknown): v is Speed {
-  if (!isObject(v)) return false;
-  const walk = v["walk"];
-  return typeof walk === "number";
-}
-
-function isAbilityScores(v: unknown): v is AbilityScores {
-  if (!isObject(v)) return false;
-  const keys = ["str", "dex", "con", "int", "wis", "cha"] as const;
-  return keys.every((k) => typeof v[k] === "number");
-}
-
-function migrateRosterEntity(e: RosterEntity): RosterEntity {
-  // leggiamo in modo safe eventuali campi vecchi
-  const raw = e as unknown as Record<string, unknown>;
-
-  const hpMax = typeof raw.hpMax === "number" ? raw.hpMax : 10;
-
-  const speedRaw = raw.speed;
-  const speed: Speed = isSpeed(speedRaw) ? speedRaw : { walk: 30 };
-
-  const abilitiesRaw = raw.abilities;
-  const abilities: AbilityScores = isAbilityScores(abilitiesRaw) ? abilitiesRaw : defaultAbilities();
-
-  const ac = typeof raw.ac === "number" ? raw.ac : 13;
-
-  const hpCurrentRaw = raw.hpCurrent;
-  const hpCurrent = typeof hpCurrentRaw === "number" ? hpCurrentRaw : hpMax;
-
-  return {
-    ...e,
-    hpMax,
-    hpCurrent,
-    ac,
-    speed,
-    abilities,
-  };
-}
-
-function ensureStateShape(s: AppState): AppState {
-  return {
-    ...initialAppState,
-    ...s,
-    settings: { ...initialAppState.settings, ...(s.settings ?? {}) },
-    encounter: { ...initialAppState.encounter, ...(s.encounter ?? {}) },
-    roster: {
-      ...initialAppState.roster,
-      ...(s.roster ?? {}),
-      entities: (s.roster?.entities ?? []).map(migrateRosterEntity),
-    },
-  };
+function reportSaveError(error: unknown) {
+  console.error("Salvataggio locale non riuscito:", error);
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [state, dispatch] = useReducer(appReducer, initialAppState, (base) => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return base;
-
-      const parsed = JSON.parse(raw) as AppState;
-      return ensureStateShape(parsed);
-    } catch {
-      return base;
-    }
-  });
+  const [isInitializing, setIsInitializing] = useState(true);
+  const [state, dispatch] = useReducer(rootReducer, initialAppState);
+  const { settings, favorites, encounter, dashboard, session } = state;
+  const { entities, activeIndex, round, isCombatActive } = encounter;
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }, [state]);
+    let cancelled = false;
 
-  const value = useMemo(() => ({ state, dispatch }), [state]);
+    async function initStorage() {
+      try {
+        await persistenceService.init();
+        const payload = await persistenceService.loadAppData();
+        if (!cancelled) dispatch({ type: "UPDATE_FROM_BACKEND", payload });
+      } catch (error) {
+        // Senza archivio locale (es. bloccato dal browser) l'app resta usabile.
+        console.error("Caricamento dei dati locali non riuscito:", error);
+      } finally {
+        if (!cancelled) setIsInitializing(false);
+      }
+    }
+
+    initStorage();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Salvataggi: partono solo a caricamento finito, per non sovrascrivere i dati con lo stato vuoto.
+  useEffect(() => {
+    if (!isInitializing) persistenceService.saveSettings(settings).catch(reportSaveError);
+  }, [settings, isInitializing]);
+
+  useEffect(() => {
+    if (!isInitializing) persistenceService.saveFavorites(favorites.indices).catch(reportSaveError);
+  }, [favorites.indices, isInitializing]);
+
+  useEffect(() => {
+    if (!isInitializing) persistenceService.saveRecentItems(dashboard.recentItems).catch(reportSaveError);
+  }, [dashboard.recentItems, isInitializing]);
+
+  useEffect(() => {
+    if (!isInitializing) persistenceService.saveSessionNote(dashboard.sessionNotes).catch(reportSaveError);
+  }, [dashboard.sessionNotes, isInitializing]);
+
+  useEffect(() => {
+    if (!isInitializing) persistenceService.saveSession(session).catch(reportSaveError);
+  }, [session, isInitializing]);
+
+  useEffect(() => {
+    if (isInitializing) return;
+    persistenceService
+      .saveActiveEncounter({ entities, activeIndex, round, isCombatActive })
+      .catch(reportSaveError);
+  }, [entities, activeIndex, round, isCombatActive, isInitializing]);
+
+  const value = useMemo(() => ({ state, dispatch }), [state, dispatch]);
+
+  if (isInitializing) {
+    return <div>Caricamento dati locali...</div>;
+  }
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

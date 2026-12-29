@@ -1,72 +1,60 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { listMonsters, type ApiListItem } from "../../shared/api/dndApi";
+import { useMemo } from "react";
+import { MonsterFilters } from "../../shared/components/MonsterFilters";
+import { ResourceList } from "../../shared/components/ResourceList";
+import { Thumb } from "../../shared/components/Thumb";
+import { useFilterParams } from "../../shared/hooks/useFilterParams";
+import { srdIcon } from "../../shared/icons/srdIcons";
+import { formatCr } from "../../shared/lib/encounterUtils";
+import { matchesMonster, MONSTER_FILTERS, monsterType, type MonsterFilterValues } from "../../shared/srd/monsterFilters";
+import type { Monster } from "../../shared/srd/types";
+import { useSrd } from "../../shared/srd/useSrd";
+import { useUI } from "../ui/hooks/useUI";
+
+const ratingGroup = (m: Monster) => `Grado di sfida ${formatCr(m.cr)}`;
 
 export default function MonstersPage() {
-  const [items, setItems] = useState<ApiListItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
+  const { openDrawer } = useUI();
+  const { data, error } = useSrd("monsters");
+  const { params, update } = useFilterParams();
+  const groupBy = params.get("gruppi");
 
-  useEffect(() => {
-    let cancelled = false;
+  const values = useMemo<MonsterFilterValues>(
+    () => Object.fromEntries(MONSTER_FILTERS.map((key) => [key, params.get(key) ?? ""])), [params]);
+  const items = useMemo(() => data?.filter((m) => matchesMonster(m, values)) ?? null, [data, values]);
 
-    async function run() {
-      setLoading(true);
-      setError("");
-      try {
-        const data = await listMonsters();
-        if (!cancelled) setItems(data.results);
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Unknown error");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    run();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const onChangeQuery = useCallback((value: string) => setQuery(value), []);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((m) => m.name.toLowerCase().includes(q));
-  }, [items, query]);
+  const groupOf = groupBy === "gs" ? ratingGroup : groupBy === "tipo" ? monsterType : undefined;
+  const groups = useMemo(() => {
+    if (!data || !groupOf) return undefined;
+    const sorted = [...data].sort((a, b) => groupOf === ratingGroup ? a.cr - b.cr : monsterType(a).localeCompare(monsterType(b), "it"));
+    return [...new Set(sorted.map(groupOf))];
+  }, [data, groupOf]);
 
   return (
     <section>
-      <header style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-        <h2 style={{ margin: 0 }}>Monsters</h2>
-
-        <input
-          value={query}
-          onChange={(e) => onChangeQuery(e.target.value)}
-          placeholder="Search monster..."
-          style={{ flex: 1, padding: 8 }}
-        />
+      <header className="pageHeader">
+        <h2 className="pageTitle">Mostri</h2>
       </header>
-
-      {loading && <p>Loading monsters...</p>}
-      {error && <p style={{ color: "crimson" }}>Error: {error}</p>}
-
-      {!loading && !error && (
-        <p style={{ opacity: 0.8 }}>
-          Showing {filtered.length} / {items.length}
-        </p>
-      )}
-
-      <ul style={{ display: "grid", gap: 8, paddingLeft: 16 }}>
-        {filtered.map((m) => (
-          <li key={m.index}>
-            <Link to={`/monsters/${m.index}`}>{m.name}</Link>
-          </li>
-        ))}
-      </ul>
+      <ResourceList
+        items={items}
+        total={data?.length}
+        error={error}
+        renderIcon={(m) => <Thumb imageKey={`monsters/${m.id}`} icon={srdIcon("monsters", m)} size={32} />}
+        renderMeta={(m) => `GS ${formatCr(m.cr)}`}
+        label="mostri"
+        placeholder="Cerca mostro nel compendio..."
+        onOpen={(id) => openDrawer("monster", id)}
+        groupOf={groupOf}
+        groups={groups}
+        filters={data && (
+          <MonsterFilters monsters={data} values={values} onChange={update}>
+            <select aria-label="Ordine dell'elenco" value={groupOf ? groupBy ?? "" : ""} onChange={(e) => update({ gruppi: e.target.value })}>
+              <option value="">Ordine alfabetico</option>
+              <option value="gs">Dividi per grado di sfida</option>
+              <option value="tipo">Dividi per tipo</option>
+            </select>
+          </MonsterFilters>
+        )}
+      />
     </section>
   );
 }
