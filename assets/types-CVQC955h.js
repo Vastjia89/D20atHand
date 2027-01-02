@@ -1,0 +1,1 @@
+const e={pc:`PG`,npc:`PNG`,mob:`Mostro`},t=[[`mr`,`Rame`],[`ma`,`Argento`],[`me`,`Electrum`],[`mo`,`Oro`],[`mp`,`Platino`]],n=t.map(([e])=>e);export{n,e as r,t};

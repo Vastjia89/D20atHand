@@ -1,0 +1,1 @@
+import{n as e}from"./index-ByFFu-bb.js";import{n as t}from"./chunk-RDDDY3DX-CvbuVc60.js";var n=e();function r({label:e,pages:r}){return(0,n.jsx)(`nav`,{className:`campaignTabs`,"aria-label":e,children:r.map(e=>(0,n.jsx)(t,{to:e.to,children:e.label},e.to))})}export{r as t};

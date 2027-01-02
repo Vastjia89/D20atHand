@@ -1,0 +1,1 @@
+const e=[{to:`/spells`,label:`Incantesimi`},{to:`/monsters`,label:`Mostri`},{to:`/items`,label:`Oggetti`}],t=t=>e.some(e=>t===e.to||t.startsWith(`${e.to}/`));export{t as n,e as t};

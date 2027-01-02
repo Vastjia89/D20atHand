@@ -1,0 +1,1 @@
+const e=({campaigns:e,activeId:t})=>e?.find(e=>e.id===t);function t(t,n){let r=e(n);return r?t.filter(e=>e.campaignId===r.id):t}const n=(e,t)=>!e.campaignId||!t.campaignId||e.campaignId===t.campaignId;function r(t,n,r){let i=n.campaigns?.find(e=>e.id===r)??e(n);return t.filter(e=>e.type===`pc`&&(!i||e.campaignId===i.id))}export{r as i,n,t as r,e as t};

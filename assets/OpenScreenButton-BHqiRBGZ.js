@@ -1,0 +1,1 @@
+import{n as e}from"./index-ByFFu-bb.js";import{n as t,t as n}from"./usePlayerScreen-1PibHQwJ.js";var r=e();function i({mode:e,className:i=`btn iconify`}){let{screen:a,open:o}=n();return a.isOn?null:(0,r.jsxs)(`button`,{type:`button`,className:i,onClick:()=>o({mode:e}),children:[(0,r.jsx)(t,{size:16}),` Schermo giocatori`]})}export{i as t};

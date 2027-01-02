@@ -1,0 +1,1 @@
+import{t as e}from"./useApp-BR2kBVI-.js";import{t}from"./party-D2apbwsF.js";import{r as n}from"./campaign.reducer-DuoS6f7u.js";function r(){let{state:r,dispatch:i}=e(),a=t(r.campaign)?.id;return{book:n(r.campaign,a),save:e=>i({type:`CAMPAIGN_BOOK`,payload:{id:a,patch:e}})}}export{r as t};

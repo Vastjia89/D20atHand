@@ -1,0 +1,1 @@
+const e={equipment:`Equipaggiamento`,"magic-items":`Oggetti Magici`,"weapon-properties":`Proprietà delle Armi`};function t(t){return!!t&&t in e}export{t as n,e as t};

@@ -1,0 +1,1 @@
+const e=[{to:`/campaign`,label:`Panoramica`},{to:`/diary`,label:`Diario`},{to:`/bonds`,label:`Legami`},{to:`/timeline`,label:`Cronologia`},{to:`/calendar`,label:`Calendario`},{to:`/loot`,label:`Bottino`},{to:`/maps`,label:`Mappe`}],t=t=>e.some(e=>e.to===t);export{t as n,e as t};

@@ -1,0 +1,1 @@
+import{c as e}from"./index-ByFFu-bb.js";import{a as t}from"./srd-BJmruwHR.js";var n=e();function r(e){let[r,i]=(0,n.useState)(null);return(0,n.useEffect)(()=>{let n=!1;return t(e).then(t=>{n||i({file:e,data:t,error:``})}).catch(()=>{n||i({file:e,data:null,error:`Compendio non caricato. Ricarica la pagina.`})}),()=>{n=!0}},[e]),r?.file===e?r:{data:null,error:``}}export{r as t};

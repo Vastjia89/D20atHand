@@ -1,0 +1,1 @@
+import{c as e}from"./index-ByFFu-bb.js";var t=e();const n=(0,t.createContext)(null);function r(){let e=(0,t.useContext)(n);if(!e)throw Error(`useApp must be used within <AppProvider />`);return e}export{n,r as t};

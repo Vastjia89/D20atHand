@@ -1,0 +1,1 @@
+import{n as e}from"./index-ByFFu-bb.js";import{t}from"./campaignPages-Bmqdi0Kn.js";import{t as n}from"./SectionTabs-BTHSwsM3.js";var r=e();const i=()=>(0,r.jsx)(n,{label:`Parti della campagna`,pages:t});export{i as t};

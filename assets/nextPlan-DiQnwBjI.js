@@ -1,0 +1,1 @@
+var e=`d20-at-hand:last-plan`;const t=()=>localStorage.getItem(e),n=t=>localStorage.setItem(e,t);function r(e,t){let n=e.filter(e=>e.scenes.some(e=>!e.done)),[r]=n.filter(e=>e.date>=t).sort((e,t)=>e.date.localeCompare(t.date));return r??n[0]}export{r as n,n as r,t};

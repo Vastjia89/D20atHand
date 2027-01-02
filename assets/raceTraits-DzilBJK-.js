@@ -1,0 +1,1 @@
+var e=[`Incremento dei punteggi di caratteristica`,`Allineamento`,`Età`,`Taglia`,`Velocità`,`Linguaggi`];const t=(t,n)=>[...t.traits,...t.subraces.find(e=>e.name===n)?.traits??[]].filter(t=>!e.includes(t.name));export{t};

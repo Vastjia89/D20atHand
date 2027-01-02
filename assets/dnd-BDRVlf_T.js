@@ -1,0 +1,1 @@
+const e={str:`FOR`,dex:`DES`,con:`COS`,int:`INT`,wis:`SAG`,cha:`CAR`};export{e as t};
