@@ -7,10 +7,11 @@ const DB_VERSION = 1;
 const prefixRange = (prefix: string) => IDBKeyRange.bound(prefix, `${prefix}\uffff`);
 
 export class IndexedDbAdapter implements StorageAdapter {
-  private dbPromise: Promise<IDBPDatabase>;
+  private db?: Promise<IDBPDatabase>;
 
-  constructor() {
-    this.dbPromise = this.initDB();
+  /** Si apre al primo uso: sul telefono di un giocatore l'archivio del DM non nasce nemmeno. */
+  private get dbPromise() {
+    return (this.db ??= this.initDB());
   }
 
   private async initDB() {

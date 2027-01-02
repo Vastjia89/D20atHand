@@ -33,8 +33,44 @@ D20 at Hand ti aiuta a preparare la serata, a condurla rispettando i tempi e a g
 
 - Iniziativa, turni, round, danni, cure e punti ferita temporanei.
 - Condizioni, concentrazione, indebolimento e tiri salvezza contro morte secondo le regole.
+- **Azioni dei mostri** da usare con un tocco: tiro per colpire, danni, ricarica, usi al giorno e azioni leggendarie, letti dalla scheda ufficiale.
+- **Annulla** e registro di tutto quello che succede.
 - Difficoltà dell'incontro calcolata sui livelli del gruppo.
 - Mostri e PNG creati da te, anche partendo da una scheda ufficiale.
+
+- Alla fine dello scontro **ferite ed esperienza** tornano sulle schede, se lo confermi tu.
+
+### Seguire i personaggi del gruppo
+
+- **Creazione guidata** di un personaggio giocante: razza, classe, punteggi (4d6, serie standard, 27 punti o dadi tirati al tavolo), background, incantesimi ed equipaggiamento.
+- **Più campagne**: ognuna ha i suoi personaggi giocanti, il suo diario e le sue scalette.
+- **Il gruppo a colpo d'occhio**: punti ferita, Classe Armatura, Percezione passiva, CD degli incantesimi ed esperienza.
+- **Scheda completa**: l'app calcola modificatori, tiri salvezza e abilità; un tocco tira il dado.
+- **Slot, Dadi Vita, privilegi e riposi**, con i recuperi previsti dalle regole.
+- **Incantesimi ed equipaggiamento** scelti dal compendio, con incantesimi preparati, oggetti in sintonia, monete e peso.
+- **Punti esperienza e passaggio di livello**, sempre con la tua conferma.
+- Privilegi delle **12 classi** e tratti delle **9 razze** dell'SRD in italiano.
+
+### Mostrare ai giocatori solo quello che vuoi
+
+- **Schermo dei giocatori** in una seconda finestra, per TV o monitor: turni, immagini o un testo scelto da te.
+- Punti ferita e note dei mostri non compaiono mai; nomi e creature nascoste li decidi tu.
+
+### Ricordare la campagna
+
+- Una pagina **Campagna** che riunisce gruppo, sessioni, missioni, note e tutto quello che segue.
+- **Diario** di PNG, luoghi, fazioni, missioni e oggetti, collegati tra loro e alle sessioni.
+- **PNG in una pagina sola**: ritratto, storia, segreto, legami e, se può combattere, i valori di gioco.
+- **Patti del tavolo**: i temi da evitare e gli accordi presi con il gruppo.
+- **Legami**: una mappa a nodi di personaggi, PNG, fazioni e luoghi, con rapporti che cambiano nel tempo e segreti solo per il Master.
+- **Cronologia**: eventi, sessioni e fatti passati su un'unica linea del tempo, filtrabile per persona.
+- **Calendario** della campagna: giorni trascorsi, viaggi con il passo ufficiale, scadenze delle missioni.
+- **Bottino** da dividere tra i personaggi, monete e oggetti.
+- **Mappe** con zone nascoste: ai giocatori arriva solo la parte scoperta.
+- **Multiclasse** e bonus fissi degli oggetti magici calcolati dalla scheda.
+- **Scheda da stampare** o salvare in PDF.
+- Ricerca anche per descrizione: "mercante zoppo" trova la persona giusta.
+- Un segreto per ogni voce, solo per il Master.
 
 ### Consultare le regole in italiano
 
@@ -43,7 +79,7 @@ D20 at Hand ti aiuta a preparare la serata, a condurla rispettando i tempi e a g
 - **317 mostri, 319 incantesimi, 219 oggetti e 236 oggetti magici** con i testi ufficiali dell'SRD 5.1 in italiano.
 - Filtri per classe, livello, tipo, taglia, grado di sfida, rarità e altro.
 - Ricerca rapida con `Ctrl+K`.
-- Illustrazioni per 86 mostri; puoi aggiungere le tue immagini a ogni scheda.
+- Illustrazioni per 166 mostri; puoi aggiungere le tue immagini a ogni scheda.
 
 | Scheda di un mostro | Dadi 3D |
 | --- | --- |
@@ -109,10 +145,9 @@ Segnalazioni e proposte sono benvenute nelle [issue](https://github.com/Vastjia8
 
 - Tavolo condiviso tra Master e giocatori, con schede personali.
 - Passaggi di livello approvati dal Master.
-- Mappe.
 - Illustrazioni per gli altri mostri e per gli oggetti magici.
 
-Il file `supabase_schema.sql` e il codice collegato a Supabase servono per il tavolo condiviso: la sincronizzazione online non è ancora attiva.
+Il **tavolo condiviso** collega i telefoni dei giocatori direttamente al browser del DM: niente account, niente database, niente costi. Ogni giocatore inquadra un QR e, quando il DM gli assegna il personaggio, vede la propria scheda. Può anche creare il personaggio o proporre modifiche: il DM vede com'era e come diventa, e solo se approva la scheda cambia. [PeerJS](https://peerjs.com) serve a far trovare i dispositivi e, se la rete blocca il collegamento diretto, a far passare i dati cifrati. Per provarlo in locale con un telefono: `npm run dev -- --host` e `VITE_PUBLIC_URL=http://indirizzo-del-computer:5173` in `.env.local`.
 
 ## Licenza e crediti
 

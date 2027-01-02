@@ -5,17 +5,20 @@ import { NewImageField } from "../images/NewImageField";
 import { useSaveImage } from "../images/useSaveImage";
 import { valuesFromSheet } from "../roster/baseSheet";
 import { BaseSheetSelect } from "../roster/components/BaseSheetSelect";
+import { useApp } from "../../app/providers/useApp";
+import type { CampaignEntry } from "../campaign/campaign.reducer";
 import { useRoster } from "../roster/hooks/useRoster";
-import type { RosterEntity } from "../roster/types";
 
 interface NpcFormProps {
   initialName: string;
-  onCreated: (npc: RosterEntity) => void;
+  campaignId?: string;
+  onCreated: (npc: CampaignEntry) => void;
   onCancel: () => void;
 }
 
-/** Crea un PNG senza lasciare la scaletta. Finisce tra i Personaggi come tutti gli altri. */
-export function NpcForm({ initialName, onCreated, onCancel }: NpcFormProps) {
+/** Crea un PNG senza lasciare la scaletta. Finisce nel diario come tutti gli altri. */
+export function NpcForm({ initialName, campaignId, onCreated, onCancel }: NpcFormProps) {
+  const { dispatch } = useApp();
   const { addEntity } = useRoster();
   const saveImage = useSaveImage();
   const [name, setName] = useState(initialName);
@@ -25,17 +28,13 @@ export function NpcForm({ initialName, onCreated, onCancel }: NpcFormProps) {
   const [image, setImage] = useState<string | null>(null);
 
   const create = () => {
-    if (!name.trim() || !base) return;
-    const npc: RosterEntity = {
-      ...valuesFromSheet(base),
-      id: crypto.randomUUID(),
-      type: "npc",
-      name: name.trim(),
-      role: role.trim() || undefined,
-      notes: notes.trim() || undefined,
-    };
-    addEntity(npc);
-    if (image) saveImage(`roster/${npc.id}`, image).catch(() => window.alert("PNG creato, ma l'immagine non è stata salvata. Riprova dalla sua scheda."));
+    if (!name.trim()) return;
+    const id = crypto.randomUUID();
+    const person = { id, name: name.trim(), role: role.trim() || undefined };
+    const npc: CampaignEntry = { ...person, kind: "PNG", text: notes.trim(), links: [], plans: [], campaignId, rosterId: id };
+    dispatch({ type: "CAMPAIGN_ADD", payload: npc });
+    if (base) addEntity({ ...valuesFromSheet(base), ...person, type: "npc" });
+    if (image) saveImage(`roster/${id}`, image).catch(() => window.alert("PNG creato, ma l'immagine non è stata salvata. Riprova dalla sua pagina."));
     onCreated(npc);
   };
 
@@ -44,13 +43,13 @@ export function NpcForm({ initialName, onCreated, onCancel }: NpcFormProps) {
       <h5>Nuovo PNG</h5>
       <label>Nome<input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
       <label>Ruolo (facoltativo)<input value={role} onChange={(e) => setRole(e.target.value)} placeholder="Es: re, campione del torneo" maxLength={80} /></label>
-      <label htmlFor="npcBase">Scheda ufficiale di partenza</label>
+      <label htmlFor="npcBase">Scheda ufficiale di partenza (facoltativa)</label>
       <BaseSheetSelect id="npcBase" value={base?.id ?? ""} onChange={setBase} />
-      <p className="muted">Dà al PNG punti ferita, CA, caratteristiche e azioni. Potrai cambiare i valori in Personaggi.</p>
-      <label>Note (facoltative)<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+      <p className="muted">Dà al PNG punti ferita, CA, caratteristiche e azioni. Serve solo se può combattere, e puoi aggiungerla dopo.</p>
+      <label>Cosa ricordare (facoltativo)<textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       <NewImageField value={image} onChange={setImage} />
       <div className="sessionActions">
-        <button className="btn primary" disabled={!name.trim() || !base}><UserPlus size={16} /> Crea e metti nella scena</button>
+        <button className="btn primary" disabled={!name.trim()}><UserPlus size={16} /> Crea e metti nella scena</button>
         <button type="button" className="btn" onClick={onCancel}>Annulla</button>
       </div>
     </form>

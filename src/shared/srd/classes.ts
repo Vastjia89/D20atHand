@@ -1,4 +1,5 @@
 import { SRD_CLASSES, normalizeText } from "./srd";
+import { ABILITY_LABELS, type AbilityKey, type AbilityScores } from "../types/dnd";
 import type { Equipment, MagicItem } from "./types";
 
 /** Regole delle classi prese dallo SRD 5.1: competenze, incantesimi e oggetti riservati. */
@@ -56,7 +57,10 @@ const PROFICIENCIES: Record<string, Proficiency> = {
 
 /** Vero se la classe ha competenza nell'oggetto. Ciò che non è arma né armatura va bene per tutti. */
 export function canUseEquipment(className: string, item: Pick<Equipment, "id" | "category">): boolean {
-  const known = PROFICIENCIES[className];
+  return hasProficiency(PROFICIENCIES[className], item);
+}
+
+function hasProficiency(known: Proficiency | undefined, item: Pick<Equipment, "id" | "category">): boolean {
   if (!known) return true;
   const { id, category } = item;
   if (category.startsWith("Armature") || category === SHIELD) return known.armor.includes(category);
@@ -90,3 +94,38 @@ export function raritiesOf(item: Pick<MagicItem, "type">): string[] {
 
 /** "Anello", "Arma", "Bacchetta"... */
 export const magicItemKind = (item: Pick<MagicItem, "type">) => item.type.split(/[,(]/)[0].trim();
+
+// ---- Multiclasse ----
+
+/** Punteggi minimi: ogni gruppo va soddisfatto, dentro un gruppo basta uno. */
+const MULTICLASS_SCORES: Record<string, AbilityKey[][]> = {
+  Barbaro: [["str"]], Bardo: [["cha"]], Chierico: [["wis"]], Druido: [["wis"]], Guerriero: [["str", "dex"]], Ladro: [["dex"]],
+  Mago: [["int"]], Monaco: [["dex"], ["wis"]], Paladino: [["str"], ["cha"]], Ranger: [["dex"], ["wis"]], Stregone: [["cha"]], Warlock: [["cha"]],
+};
+export const MULTICLASS_MINIMUM = 13;
+
+/** Cosa manca per avere questa classe insieme ad altre: "FOR 13 o DES 13". Vuoto se va bene. */
+export function missingForMulticlass(className: string, abilities: AbilityScores): string {
+  return (MULTICLASS_SCORES[className] ?? [])
+    .filter((group) => !group.some((k) => abilities[k] >= MULTICLASS_MINIMUM))
+    .map((group) => group.map((k) => `${ABILITY_LABELS[k]} ${MULTICLASS_MINIMUM}`).join(" o "))
+    .join(" e ");
+}
+
+/** Competenze di chi prende la classe dopo la prima. */
+const MULTICLASS: Record<string, Proficiency & { text: string }> = {
+  Barbaro: { armor: [SHIELD], simple: true, martial: true, text: "scudi, armi semplici, armi da guerra" },
+  Bardo: { armor: [LIGHT], text: "armature leggere, un'abilità a scelta, uno strumento musicale a scelta" },
+  Chierico: { armor: [LIGHT, MEDIUM, SHIELD], text: "armature leggere, armature medie, scudi" },
+  Druido: { armor: [LIGHT, MEDIUM, SHIELD], text: "armature leggere, armature medie, scudi (non di metallo)" },
+  Guerriero: { armor: [LIGHT, MEDIUM, SHIELD], simple: true, martial: true, text: "armature leggere, armature medie, scudi, armi semplici, armi da guerra" },
+  Ladro: { armor: [LIGHT], text: "armature leggere, un'abilità dalla lista della classe, arnesi da scasso" },
+  Mago: { armor: [], text: "" },
+  Monaco: { armor: [], simple: true, weapons: ["spada-corta"], text: "armi semplici, spade corte" },
+  Paladino: { armor: [LIGHT, MEDIUM, SHIELD], simple: true, martial: true, text: "armature leggere, armature medie, scudi, armi semplici, armi da guerra" },
+  Ranger: { armor: [LIGHT, MEDIUM, SHIELD], simple: true, martial: true, text: "armature leggere, armature medie, scudi, armi semplici, armi da guerra, un'abilità dalla lista della classe" },
+  Stregone: { armor: [], text: "" },
+  Warlock: { armor: [LIGHT], simple: true, text: "armature leggere, armi semplici" },
+};
+export const multiclassProficiencies = (className: string) => MULTICLASS[className]?.text ?? "";
+export const canUseAsMulticlass = (className: string, item: Pick<Equipment, "id" | "category">) => hasProficiency(MULTICLASS[className], item);

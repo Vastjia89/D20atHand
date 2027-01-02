@@ -17,9 +17,9 @@ export function useRoster() {
     persistenceService.saveRosterEntity(entity);
   }, [dispatch]);
 
-  const removeEntity = useCallback((id: string) => {
+  const removeEntity = useCallback((id: string, { keepImage = false } = {}) => {
     dispatch({ type: "ROSTER_REMOVE", payload: { id } });
-    persistenceService.removeRosterEntity(id);
+    persistenceService.removeRosterEntity(id, keepImage);
   }, [dispatch]);
 
   const updateEntity = useCallback((entity: RosterEntity) => {

@@ -9,6 +9,7 @@ import { matchesMonster, MONSTER_FILTERS, monsterType, type MonsterFilterValues 
 import type { Monster } from "../../shared/srd/types";
 import { useSrd } from "../../shared/srd/useSrd";
 import { useUI } from "../ui/hooks/useUI";
+import { CompendiumTabs } from "../../shared/components/CompendiumTabs";
 
 const ratingGroup = (m: Monster) => `Grado di sfida ${formatCr(m.cr)}`;
 
@@ -31,6 +32,7 @@ export default function MonstersPage() {
 
   return (
     <section>
+      <CompendiumTabs />
       <header className="pageHeader">
         <h2 className="pageTitle">Mostri</h2>
       </header>

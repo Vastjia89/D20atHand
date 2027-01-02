@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Plus, Sword } from "lucide-react";
 import { useApp } from "../../../app/providers/useApp";
 import { useSrd } from "../../../shared/srd/useSrd";
+import { entryOfSheet } from "../../campaign/npc";
+import { partyOf } from "../../campaign/party";
 import type { Scene } from "../../session/session.reducer";
 import { castCombatants, memberCombatant, rosterCombatant, sourceKey, type Sheets } from "../combatants";
 import { useEncounterLibrary } from "../hooks/useEncounterLibrary";
@@ -11,11 +13,12 @@ import { Token } from "./Token";
 /** Le creature preparate per la scena in corso, da scegliere e mandare in campo. */
 export function SceneCastPanel({ onFight }: { onFight: () => void }) {
   const { live, plans } = useApp().state.session;
-  const scene = plans.find((p) => p.id === live?.planId)?.scenes.find((s) => s.id === live?.sceneId);
-  return scene?.cast?.length ? <CastPanel key={scene.id} scene={scene} onFight={onFight} /> : null;
+  const plan = plans.find((p) => p.id === live?.planId);
+  const scene = plan?.scenes.find((s) => s.id === live?.sceneId);
+  return scene?.cast?.length ? <CastPanel key={scene.id} scene={scene} campaignId={plan?.campaignId} onFight={onFight} /> : null;
 }
 
-function CastPanel({ scene, onFight }: { scene: Scene; onFight: () => void }) {
+function CastPanel({ scene, campaignId, onFight }: { scene: Scene; campaignId?: string; onFight: () => void }) {
   const { state, dispatch } = useApp();
   const { homebrew } = useEncounterLibrary();
   const { data: monsters } = useSrd("monsters");
@@ -28,12 +31,13 @@ function CastPanel({ scene, onFight }: { scene: Scene; onFight: () => void }) {
     const combatant = memberCombatant(member, sheets);
     const inFight = fighters.filter((e) => sourceKey(e.source) === sourceKey(member.source)).length;
     // Un PNG è una persona sola: non può entrare due volte nello stesso combattimento
-    return { member, combatant, inFight, canJoin: !!combatant && !(combatant.isNpc && inFight > 0) };
+    const entry = "rosterId" in member.source ? entryOfSheet(state.campaign.entries, member.source.rosterId) : undefined;
+    return { member, combatant, entry, inFight, canJoin: !!combatant && !(combatant.isNpc && inFight > 0) };
   });
   const available = rows.filter((r) => r.combatant).map((r) => r.member.id);
   const chosen = rows.filter((r) => r.combatant && selected.includes(r.member.id));
   const joining = chosen.filter((r) => r.canJoin).map((r) => r.member);
-  const heroes = state.roster.entities.filter((e) => e.type === "pc");
+  const heroes = partyOf(state.roster.entities, state.campaign, campaignId);
 
   const start = () => {
     if (fighters.length > 0 && !window.confirm("C'è già un incontro in corso. Vuoi sostituirlo?")) return;
@@ -61,7 +65,7 @@ function CastPanel({ scene, onFight }: { scene: Scene; onFight: () => void }) {
         )}
       </header>
       <ul>
-        {rows.map(({ member, combatant, inFight }) => (
+        {rows.map(({ member, combatant, entry, inFight }) => (
           <li key={member.id}>
             <label>
               <input
@@ -72,14 +76,14 @@ function CastPanel({ scene, onFight }: { scene: Scene; onFight: () => void }) {
               />
               <Token source={member.source} isPerson={"rosterId" in member.source} size={36} />
               <span>
-                <strong>{combatant?.name ?? member.name}{member.count > 1 && ` ×${member.count}`}</strong>
+                <strong>{combatant?.name ?? (entry?.name || member.name)}{member.count > 1 && ` ×${member.count}`}</strong>
                 <small>
-                  {combatant ? `CA ${combatant.ac ?? "–"} · ${combatant.hpMax} PF` : "Scheda non trovata"}
+                  {combatant ? `CA ${combatant.ac ?? "–"} · ${combatant.hpMax} PF` : entry ? "Senza valori di combattimento" : "Scheda non trovata"}
                   {inFight > 0 && " · già in campo"}
                 </small>
               </span>
             </label>
-            {combatant && <button className="btn" onClick={openSheet(member.source)} aria-label={`Apri la scheda: ${member.name}`}>Scheda</button>}
+            {(combatant || entry) && <button className="btn" onClick={openSheet(member.source)} aria-label={`Apri la scheda: ${member.name}`}>Scheda</button>}
           </li>
         ))}
       </ul>

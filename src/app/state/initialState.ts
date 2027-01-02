@@ -8,6 +8,8 @@ import { initialRosterState } from "../../features/roster/state/roster.reducer";
 import { initialDashboardState } from "../../features/dashboard/state/dashboard.reducer";
 import { initialImagesState } from "../../features/images/state/images.reducer";
 import { initialSessionState } from "../../features/session/session.reducer";
+import { initialCampaignState } from "../../features/campaign/campaign.reducer";
+import { restoreScreen } from "../../features/players/screen.reducer";
 
 export const initialAppState: AppState = {
   settings: initialSettingsState,
@@ -18,4 +20,6 @@ export const initialAppState: AppState = {
   dashboard: initialDashboardState,
   images: initialImagesState,
   session: initialSessionState,
+  campaign: initialCampaignState,
+  screen: restoreScreen(),
 };

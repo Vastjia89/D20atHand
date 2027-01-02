@@ -1,3 +1,5 @@
+import type { CampaignState } from "../../features/campaign/campaign.reducer";
+import type { ScreenState } from "../../features/players/screen.reducer";
 import type { SessionState } from "../../features/session/session.reducer";
 import type { ImagesState } from "../../features/images/state/images.reducer";
 // Tipi = "contratto" dello stato globale.
@@ -20,4 +22,7 @@ export type AppState = {
   dashboard: DashboardState;
   images: ImagesState;
   session: SessionState;
+  campaign: CampaignState;
+  /** Schermo dei giocatori: vale solo per la scheda del browser aperta. */
+  screen: ScreenState;
 };

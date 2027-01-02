@@ -11,8 +11,8 @@ function reportSaveError(error: unknown) {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isInitializing, setIsInitializing] = useState(true);
   const [state, dispatch] = useReducer(rootReducer, initialAppState);
-  const { settings, favorites, encounter, dashboard, session } = state;
-  const { entities, activeIndex, round, isCombatActive } = encounter;
+  const { settings, favorites, encounter, dashboard, session, campaign } = state;
+  const { entities, activeIndex, round, isCombatActive, log } = encounter;
 
   useEffect(() => {
     let cancelled = false;
@@ -58,11 +58,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [session, isInitializing]);
 
   useEffect(() => {
+    if (!isInitializing) persistenceService.saveCampaign(campaign).catch(reportSaveError);
+  }, [campaign, isInitializing]);
+
+  useEffect(() => {
     if (isInitializing) return;
     persistenceService
-      .saveActiveEncounter({ entities, activeIndex, round, isCombatActive })
+      .saveActiveEncounter({ entities, activeIndex, round, isCombatActive, log })
       .catch(reportSaveError);
-  }, [entities, activeIndex, round, isCombatActive, isInitializing]);
+  }, [entities, activeIndex, round, isCombatActive, log, isInitializing]);
 
   const value = useMemo(() => ({ state, dispatch }), [state, dispatch]);
 

@@ -5,7 +5,7 @@ import { SRD_CLASSES, filterByName, findSrd, loadSrd, normalizeText, type SrdFil
 
 const FILES: Array<[SrdFile, number]> = [
   ["spells", 319], ["monsters", 317], ["equipment", 219],
-  ["magic-items", 236], ["weapon-properties", 11], ["conditions", 11],
+  ["magic-items", 236], ["weapon-properties", 11], ["conditions", 11], ["races", 9], ["classes", 12],
 ];
 
 test.each(FILES)("%s: %i voci, identificativi unici, solo <b> e <i>", async (file, count) => {

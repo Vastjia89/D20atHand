@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import HomebrewEditor from "./HomebrewEditor";
 import { useEncounterLibrary } from "./hooks/useEncounterLibrary";
+import { partyOf } from "../campaign/party";
 import { rosterCombatant } from "./combatants";
 import type { EncounterEntity, HomebrewMonster, MonsterSelection } from "./types";
 
@@ -60,7 +61,7 @@ export default function EncounterBuilder({ onStarted }: { onStarted: () => void 
   const [showHomebrew, setShowHomebrew] = useState(false);
   const [templateName, setTemplateName] = useState<string | null>(null); // null = modulo chiuso
   const library = useEncounterLibrary();
-  const heroes = rosterEntities.filter(e => e.type === "pc");
+  const heroes = partyOf(rosterEntities, state.campaign);
 
 
   // Quando cambiano i personaggi salvati, i livelli del gruppo ripartono da loro
@@ -185,7 +186,7 @@ export default function EncounterBuilder({ onStarted }: { onStarted: () => void 
             disabled={monsters.length === 0}
             title={monsters.length === 0 ? "Aggiungi almeno un mostro" : undefined}
           >
-            <Save size={18} /> Salva Template
+            <Save size={18} /> Salva modello
           </button>
         </div>
       </div>
@@ -198,7 +199,7 @@ export default function EncounterBuilder({ onStarted }: { onStarted: () => void 
             handleSaveTemplate(templateName);
           }}
         >
-          <label htmlFor="templateName">Nome del template</label>
+          <label htmlFor="templateName">Nome del modello</label>
           <input
             id="templateName"
             autoFocus
@@ -291,7 +292,7 @@ export default function EncounterBuilder({ onStarted }: { onStarted: () => void 
 
           {library.templates.length > 0 && (
             <div className="savedList">
-              <h4><FolderOpen size={16} /> Template salvati</h4>
+              <h4><FolderOpen size={16} /> Modelli salvati</h4>
               {library.templates.map(tpl => (
                 <div key={tpl.id} className="savedRow">
                   <button
@@ -304,9 +305,9 @@ export default function EncounterBuilder({ onStarted }: { onStarted: () => void 
                   </button>
                   <button
                     className="removeBtn"
-                    aria-label={`Elimina il template ${tpl.name}`}
+                    aria-label={`Elimina il modello ${tpl.name}`}
                     onClick={() => {
-                      if (window.confirm(`Eliminare il template "${tpl.name}"?`)) library.removeTemplate(tpl.id);
+                      if (window.confirm(`Eliminare il modello "${tpl.name}"?`)) library.removeTemplate(tpl.id);
                     }}
                   >
                     <Trash2 size={14} />

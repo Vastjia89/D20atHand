@@ -20,10 +20,12 @@ import type { DashboardAction } from "../../features/dashboard/state/dashboard.a
 
 import { imagesReducer, type ImagesAction } from "../../features/images/state/images.reducer";
 import { sessionReducer, type SessionAction } from "../../features/session/session.reducer";
+import { campaignReducer, type CampaignAction } from "../../features/campaign/campaign.reducer";
+import { screenReducer, type ScreenAction } from "../../features/players/screen.reducer";
 
 /** Dati ricaricati dall'archivio locale: ogni sezione può essere assente o parziale. */
 export type StoredAppData = {
-  [K in Exclude<keyof AppState, "ui" | "images">]?: Partial<AppState[K]>;
+  [K in Exclude<keyof AppState, "ui" | "images" | "screen">]?: Partial<AppState[K]>;
 } & { images?: AppState["images"] };
 
 export type AppAction =
@@ -35,11 +37,13 @@ export type AppAction =
   | DashboardAction
   | ImagesAction
   | SessionAction
+  | CampaignAction
+  | ScreenAction
   | { type: "UPDATE_FROM_BACKEND"; payload: StoredAppData };
 
 export function rootReducer(state: AppState, action: AppAction): AppState {
   if (action.type === "UPDATE_FROM_BACKEND") {
-    const { settings, favorites, encounter, roster, dashboard, images, session } = action.payload;
+    const { settings, favorites, encounter, roster, dashboard, images, session, campaign } = action.payload;
     return {
       ...state,
       settings: { ...state.settings, ...settings },
@@ -49,6 +53,7 @@ export function rootReducer(state: AppState, action: AppAction): AppState {
       dashboard: { ...state.dashboard, ...dashboard },
       images: images ?? state.images,
       session: { ...state.session, ...session },
+      campaign: { ...state.campaign, ...campaign },
     };
   }
 
@@ -61,5 +66,7 @@ export function rootReducer(state: AppState, action: AppAction): AppState {
     dashboard: dashboardReducer(state.dashboard, action as DashboardAction),
     images: imagesReducer(state.images, action as ImagesAction),
     session: sessionReducer(state.session, action as SessionAction),
+    campaign: campaignReducer(state.campaign, action as CampaignAction),
+    screen: screenReducer(state.screen, action as ScreenAction),
   };
 }

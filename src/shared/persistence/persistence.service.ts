@@ -1,31 +1,36 @@
 import { LocalStorageAdapter } from "./adapters/localStorage.adapter";
 import { IndexedDbAdapter } from "./adapters/indexedDb.adapter";
-import { SupabaseAdapter } from "./adapters/supabase.adapter";
 import type { SettingsState } from "../../features/settings/types";
 import type { StoredAppData } from "../../app/state/rootReducer";
 import type { RecentItem } from "../../features/dashboard/types";
 import type { ActiveEncounter, EncounterTemplate, HomebrewMonster } from "../../features/encounter/types";
 import type { RollResult } from "../components/DiceTray/dice.types";
 import { restoreSession, type SessionState } from "../../features/session/session.reducer";
+import type { CampaignState } from "../../features/campaign/campaign.reducer";
+import { mergeNpcs } from "../../features/campaign/npc";
 import type { Backup } from "./backup";
 import type { RosterEntity } from "../../features/roster/types";
 
 const IMAGE_PREFIX = "image:";
+/** I dati com'erano prima di unire diario e schede dei PNG. */
+const NPC_COPY = "npc_copy";
 
 class PersistenceService {
   private localKV = new LocalStorageAdapter();
   private localDB = new IndexedDbAdapter();
-  private cloudDb = new SupabaseAdapter();
+  private npcMerge?: Promise<void>;
 
   async init() {
     await this.localKV.init();
     await this.localDB.init();
-    await this.cloudDb.init();
   }
 
   /** Legge tutto ciò che serve ad AppProvider. Le voci mai salvate restano assenti. */
   async loadAppData(): Promise<StoredAppData> {
-    const [settings, sessionNotes, recentItems, indices, encounter, entities, images, session] = await Promise.all([
+    // Una volta sola, anche se il caricamento parte due volte
+    this.npcMerge ??= this.mergeNpcs().catch((e) => console.error("Unione dei PNG non riuscita, i dati restano com'erano:", e));
+    await this.npcMerge;
+    const [settings, sessionNotes, recentItems, indices, encounter, entities, images, session, campaign] = await Promise.all([
       this.getSettings(),
       this.getSessionNotes(),
       this.localDB.getKey<RecentItem[]>("recent_items"),
@@ -34,10 +39,12 @@ class PersistenceService {
       this.getRoster(),
       this.getImages(),
       this.localDB.getKey<SessionState>("session_plans"),
+      this.localDB.getKey<CampaignState>("campaign"),
     ]);
 
     return {
       images,
+      ...(campaign && { campaign }),
       session: restoreSession(session, Date.now()),
       ...(settings && { settings }),
       ...(indices && { favorites: { indices } }),
@@ -45,6 +52,35 @@ class PersistenceService {
       roster: { entities },
       dashboard: { sessionNotes, recentItems: recentItems ?? [] },
     };
+  }
+
+  /** Prima mette da parte una copia, poi scrive tutto insieme: o riesce per intero, o non cambia nulla. */
+  private async mergeNpcs(): Promise<void> {
+    const { images = {}, ...copy } = await this.exportBackup();
+    const merged = mergeNpcs({ roster: copy.roster, campaign: copy.campaign ?? { entries: [] }, images, plans: copy.session?.plans ?? [] }, Date.now());
+    if (!merged) return;
+    await this.localDB.replaceAll({ roster: merged.roster }, {
+      // Le immagini non servono nella copia: l'unione ne aggiunge, ma non ne toglie
+      [NPC_COPY]: copy,
+      campaign: merged.campaign,
+      ...Object.fromEntries(Object.entries(merged.images).map(([key, image]) => [IMAGE_PREFIX + key, image])),
+    });
+  }
+
+  getNpcCopy(): Promise<Backup | null> {
+    return this.localDB.getKey<Backup>(NPC_COPY);
+  }
+
+  async undoNpcMerge(): Promise<void> {
+    const copy = await this.getNpcCopy();
+    if (!copy) throw new Error("Copia non trovata.");
+    await this.importBackup({ ...copy, campaign: { entries: [], ...copy.campaign, npcMerge: "off" } });
+  }
+
+  /** L'unione riparte al prossimo caricamento. */
+  async allowNpcMerge(): Promise<void> {
+    const campaign = await this.localDB.getKey<CampaignState>("campaign");
+    if (campaign) await this.saveCampaign({ ...campaign, npcMerge: undefined });
   }
 
   async saveFavorites(indices: string[]): Promise<void> {
@@ -64,6 +100,10 @@ class PersistenceService {
     await this.localDB.setKey("session_plans", session);
   }
 
+  async saveCampaign(campaign: CampaignState): Promise<void> {
+    await this.localDB.setKey("campaign", campaign);
+  }
+
   // --- Immagini dell'utente ---
   async getImages(): Promise<Record<string, string>> {
     return this.localDB.getByPrefix<string>(IMAGE_PREFIX);
@@ -77,7 +117,7 @@ class PersistenceService {
 
   // --- Copia di sicurezza ---
   async exportBackup(): Promise<Backup> {
-    const [roster, customMonsters, encounterTemplates, activeEncounter, favorites, recentItems, sessionNotes, images, session] =
+    const [roster, customMonsters, encounterTemplates, activeEncounter, favorites, recentItems, sessionNotes, images, session, campaign] =
       await Promise.all([
         this.getRoster(),
         this.getCustomMonsters(),
@@ -88,6 +128,7 @@ class PersistenceService {
         this.getSessionNotes(),
         this.getImages(),
         this.localDB.getKey<SessionState>("session_plans"),
+        this.localDB.getKey<CampaignState>("campaign"),
       ]);
     return {
       app: "d20-at-hand",
@@ -102,6 +143,7 @@ class PersistenceService {
       sessionNotes,
       images,
       ...(session && { session }),
+      ...(campaign && { campaign }),
     };
   }
 
@@ -117,6 +159,7 @@ class PersistenceService {
         session_notes: backup.sessionNotes,
         // Come per le immagini: una copia vecchia non cancella le scalette.
         ...(backup.session && { session_plans: backup.session }),
+        ...(backup.campaign && { campaign: backup.campaign }),
         ...Object.fromEntries(images),
       },
       backup.images && IMAGE_PREFIX
@@ -149,9 +192,7 @@ class PersistenceService {
 
   async saveSessionNote(notes: string): Promise<void> {
     await this.localDB.setKey("session_notes", notes);
-    
-    // Auth & Sync layer future call
-    // this.cloudDb.save('session_notes', { id: 'single', content: notes });
+
   }
 
   // --- Custom Monsters ---
@@ -190,9 +231,9 @@ class PersistenceService {
       await this.localDB.save("roster", entity);
   }
 
-  async removeRosterEntity(id: string): Promise<void> {
+  async removeRosterEntity(id: string, keepImage = false): Promise<void> {
       await this.localDB.remove("roster", id);
-      await this.saveImage(`roster/${id}`, null);
+      if (!keepImage) await this.saveImage(`roster/${id}`, null);
   }
 }
 

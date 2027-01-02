@@ -13,16 +13,25 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy
 } from "@dnd-kit/sortable";
-import { RefreshCw, SkipForward, Sword, Zap } from "lucide-react";
+import { RefreshCw, SkipForward, Undo2, Sword, Zap } from "lucide-react";
 import { useState } from "react";
+import { OpenScreenButton } from "../players/OpenScreenButton";
 import EncounterBuilder from "./EncounterBuilder";
 import { useEncounter } from "./hooks/useEncounter";
+import { FightEndPanel } from "./components/FightEndPanel";
+import { sheetResults } from "./fightResults";
+import { useRoster } from "../roster/hooks/useRoster";
+import { CombatLog } from "./components/CombatLog";
 import { CombatantCard } from "./components/CombatantCard";
 import { SceneCastPanel } from "./components/SceneCastPanel";
 
 export default function EncounterPage() {
-  const { entities, activeIndex, round, nextTurn, resetEncounter, reorderEntities } = useEncounter();
+  const { entities, activeIndex, round, nextTurn, resetEncounter, reorderEntities, undo, past, log } = useEncounter();
   const [view, setView] = useState<'builder' | 'tracker'>(entities.length > 0 ? 'tracker' : 'builder');
+
+  const [isEnding, setIsEnding] = useState(false);
+  const { entities: roster } = useRoster();
+  const results = sheetResults(entities, roster);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -42,7 +51,9 @@ export default function EncounterPage() {
   };
 
   const handleReset = () => {
-    if (window.confirm("Terminare l'incontro e togliere tutti i combattenti?")) resetEncounter();
+    // Con dei personaggi in campo si sceglie prima cosa riportare sulle schede
+    if (results.length > 0) setIsEnding(!isEnding);
+    else if (window.confirm("Terminare l'incontro e togliere tutti i combattenti?")) resetEncounter();
   };
 
   const activeEntity = entities[activeIndex];
@@ -82,6 +93,15 @@ export default function EncounterPage() {
                 </div>
              </div>
              <div className="trackerActions">
+                <OpenScreenButton mode="fight" />
+                <button
+                  className="btn btnUndo"
+                  onClick={undo}
+                  disabled={past.length === 0}
+                  title={past.length > 0 ? `Annulla: ${past[past.length - 1].text}` : "Niente da annullare"}
+                >
+                  <Undo2 size={16} /> Annulla
+                </button>
                 <button className="btn btnReset" onClick={handleReset} disabled={entities.length === 0}>
                   <RefreshCw size={16} /> Azzera
                 </button>
@@ -90,6 +110,15 @@ export default function EncounterPage() {
                 </button>
              </div>
           </header>
+
+          {isEnding && results.length > 0 && (
+            <FightEndPanel
+              entities={entities}
+              results={results}
+              onFinish={() => { resetEncounter(); setIsEnding(false); }}
+              onClose={() => setIsEnding(false)}
+            />
+          )}
 
           <div className="combatantList">
             <DndContext 
@@ -119,6 +148,8 @@ export default function EncounterPage() {
               </div>
             )}
           </div>
+
+          <CombatLog log={log} />
         </div>
       )}
     </div>

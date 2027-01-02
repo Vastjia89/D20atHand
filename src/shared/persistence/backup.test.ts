@@ -36,9 +36,45 @@ it("conserva il segreto del Master", () => {
   expect(() => parseBackup(withSecret(3))).toThrow("danneggiata");
 });
 
+it("accetta il diario e rifiuta quello rovinato", () => {
+  const entry = { id: "e", kind: "PNG", name: "Oreste", text: "Mercante", secret: "È una spia", links: [], plans: [] };
+  const withEntry = (e: object) => JSON.stringify({ ...valid, campaign: { entries: [e] } });
+  expect(parseBackup(withEntry(entry)).campaign?.entries).toEqual([entry]);
+  expect(parseBackup(withEntry({ ...entry, campaignId: "1" })).campaign?.entries[0].campaignId).toBe("1");
+  for (const broken of [{ links: [3] }, { campaignId: 1 }]) {
+    expect(() => parseBackup(withEntry({ ...entry, ...broken }))).toThrow("danneggiata");
+  }
+});
+
+it("accetta le schede vecchie e nuove e rifiuta quelle rovinate", () => {
+  const withSheet = (sheet?: unknown) => JSON.stringify({ ...valid, roster: [{ id: "p", name: "Brina", sheet }] });
+  expect(parseBackup(withSheet()).roster).toHaveLength(1);
+  const sheet = { xp: 300, skills: { Furtività: 2 }, slotsSpent: [1], spells: [{ id: "dardo" }], items: [{ id: "i", name: "Corda", quantity: 1 }] };
+  expect(parseBackup(withSheet(sheet)).roster[0].sheet).toEqual(sheet);
+  for (const broken of [3, { slotsSpent: ["1"] }, { items: "corda" }, { spells: [null] }]) {
+    expect(() => parseBackup(withSheet(broken))).toThrow("danneggiata");
+  }
+});
+
 it("rifiuta file estranei, vecchi o danneggiati", () => {
   expect(() => parseBackup("non json")).toThrow("leggibile");
   expect(() => parseBackup("{}")).toThrow("non è una copia");
   expect(() => parseBackup(JSON.stringify({ ...valid, version: 2 }))).toThrow("versione");
   expect(() => parseBackup(JSON.stringify({ ...valid, roster: [{ name: "senza id" }] }))).toThrow("danneggiata");
+});
+
+it("accetta bottino, calendario, mappe e multiclasse, e rifiuta quelli rovinati", () => {
+  const withCampaign = (extra: object) => JSON.stringify({ ...valid, campaign: { entries: [], ...extra } });
+  const books = { "": { notes: "ciao", loot: { coins: { mo: 3 }, items: [{ id: "i", name: "Gemma", quantity: 1 }] }, calendar: { day: 4, events: [{ id: "e", day: 2, text: "Partenza" }] } } };
+  const map = { id: "m", name: "Cripta", isCovered: true, zones: [{ id: "z", name: "Atrio", isOpen: false, x: 0, y: 0, w: 1, h: 0.5 }] };
+  expect(parseBackup(withCampaign({ books, maps: [map] })).campaign).toEqual({ entries: [], books, maps: [map] });
+  const past = [{ id: "p", n: 20, unit: "anni", text: "La guerra", who: ["a"] }];
+  const bond = { id: "b", from: "a", to: "c", isMutual: false, steps: [{ day: 3, label: "spia", tone: "nemico" }] };
+  expect(parseBackup(withCampaign({ books: { "": { past } }, bonds: [bond] })).campaign?.bonds).toEqual([bond]);
+  for (const broken of [{ books: { "": { loot: { coins: {} } } } }, { books: { "": { calendar: { day: "4", events: [] } } } }, { maps: [{ ...map, zones: [{}] }] }, { bonds: [{ ...bond, steps: [] }] }, { bonds: [{ ...bond, steps: [{ label: "x", tone: "boh" }] }] }, { books: { "": { past: [{ ...past[0], unit: "secoli" }] } } }]) {
+    expect(() => parseBackup(withCampaign(broken))).toThrow("danneggiata");
+  }
+  const withSheet = (sheet: object) => JSON.stringify({ ...valid, roster: [{ id: "p", name: "Brina", sheet }] });
+  expect(parseBackup(withSheet({ multiclass: [{ className: "Mago", level: 2 }] })).roster).toHaveLength(1);
+  expect(() => parseBackup(withSheet({ multiclass: [{ className: "Mago", level: 0 }] }))).toThrow("danneggiata");
 });

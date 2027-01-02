@@ -3,13 +3,14 @@ import { FilterPanel } from "../../shared/components/FilterPanel";
 import { ResourceList } from "../../shared/components/ResourceList";
 import { Thumb } from "../../shared/components/Thumb";
 import { srdIcon } from "../../shared/icons/srdIcons";
-import { canAttune, canUseEquipment, magicItemKind, RARITIES, raritiesOf } from "../../shared/srd/classes";
+import { canAttune, canUseAsMulticlass, canUseEquipment, magicItemKind, RARITIES, raritiesOf } from "../../shared/srd/classes";
 import type { Equipment, MagicItem, SrdRule } from "../../shared/srd/types";
 import { useSrd } from "../../shared/srd/useSrd";
 import { ClassSelect } from "../classFilter/ClassSelect";
 import { useClassFilter } from "../classFilter/useClassFilter";
 import { useUI } from "../ui/hooks/useUI";
 import { ITEM_TAB_LABELS, isItemsTab, type ItemsTab } from "./itemTabs";
+import { CompendiumTabs } from "../../shared/components/CompendiumTabs";
 
 type Item = Equipment | MagicItem | SrdRule;
 
@@ -24,9 +25,10 @@ function groupOf(item: Item): string {
   return rarities.length > 1 ? MANY_RARITIES : rarities[0];
 }
 
-function canUse(className: string, item: Item): boolean {
-  if ("category" in item) return canUseEquipment(className, item);
-  return "type" in item ? canAttune(className, item) : true;
+/** Dalla seconda classe in poi valgono le competenze ridotte del multiclasse. */
+function canUse(classes: string[], item: Item): boolean {
+  if ("category" in item) return classes.some((c, i) => (i ? canUseAsMulticlass(c, item) : canUseEquipment(c, item)));
+  return "type" in item ? classes.some((c) => canAttune(c, item)) : true;
 }
 
 function usageHint(tab: ItemsTab, className: string | null): string {
@@ -41,24 +43,26 @@ function usageHint(tab: ItemsTab, className: string | null): string {
 export default function ItemsPage() {
   const { openDrawer } = useUI();
   const filter = useClassFilter();
-  const { params, update, className, character } = filter;
+  const { params, update, className, character, classes } = filter;
   const requested = params.get("tab");
   const tab = isItemsTab(requested) ? requested : "equipment";
   const { data, error } = useSrd(tab);
   const kind = params.get("tipo") ?? "";
   const rarity = params.get("rarita") ?? "";
 
+  const classKey = classes.map((c) => c.name).join("/");
   const kinds = useMemo(() => [...new Set((data ?? []).map(kindOf))].filter(Boolean).sort((a, b) => a.localeCompare(b, "it")), [data]);
   const items = useMemo(() => data?.filter((item: Item) =>
     (!kind || kindOf(item) === kind) &&
     (!rarity || !("type" in item) || raritiesOf(item).includes(rarity)) &&
-    (!className || canUse(className, item))) ?? null, [data, kind, rarity, className]);
+    (!classKey || canUse(classKey.split("/"), item))) ?? null, [data, kind, rarity, classKey]);
 
   const hint = usageHint(tab, className);
   const active = [character?.name ?? className ?? "", kind, rarity].filter(Boolean);
 
   return (
     <section>
+      <CompendiumTabs />
       <header className="pageHeader">
         <h2 className="pageTitle">Oggetti ed Equipaggiamento</h2>
         <div className="tabRowContainer">

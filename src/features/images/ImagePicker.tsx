@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { ImagePlus, RotateCcw, Trash2 } from "lucide-react";
+import { ImagePlus, MonitorPlay, RotateCcw, Trash2 } from "lucide-react";
 import { useApp } from "../../app/providers/useApp";
 import { illustrationUrl } from "../../shared/illustrations/illustrations";
+import { usePlayerScreen } from "../players/usePlayerScreen";
 import { resizeImage } from "./resizeImage";
 import { useSaveImage } from "./useSaveImage";
 
@@ -9,6 +10,7 @@ import { useSaveImage } from "./useSaveImage";
 export function ImagePicker({ imageKey, name }: { imageKey: string; name: string }) {
   const { state } = useApp();
   const saveImage = useSaveImage();
+  const { screen, set: setScreen } = usePlayerScreen();
   const own = state.images[imageKey];
   const illustration = illustrationUrl(imageKey);
   const image = own ?? illustration;
@@ -45,6 +47,11 @@ export function ImagePicker({ imageKey, name }: { imageKey: string; name: string
         {own && (
           <button type="button" className="btn" onClick={remove}>
             {illustration ? <><RotateCcw size={16} /> Torna all'originale</> : <><Trash2 size={16} /> Togli</>}
+          </button>
+        )}
+        {image && screen.isOn && (
+          <button type="button" className="btn" onClick={() => setScreen({ mode: "image", image })}>
+            <MonitorPlay size={16} /> Mostra ai giocatori
           </button>
         )}
       </div>

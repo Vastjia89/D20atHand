@@ -27,7 +27,20 @@ export type EncounterEntity = {
   exhaustion?: number;
   notes?: string;
   source?: EncounterSource;
+  /** Usi già spesi delle capacità limitate, per chiave. Quelle con ricarica valgono 1 finché non tornano. */
+  used?: Record<string, number>;
+  /** Azioni leggendarie spese dall'inizio del suo ultimo turno. */
+  legendaryUsed?: number;
+  /** Ha già tirato la ricarica in questo turno. */
+  hasRolledRecharge?: boolean;
+  /** Nascosto ai giocatori: non compare sul loro schermo. */
+  hidden?: boolean;
+  /** Numero con cui i giocatori lo vedono quando i nomi dei mostri sono coperti. */
+  number?: number;
 };
+
+/** Riga del registro del combattimento. */
+export type LogEntry = { n: number; round: number; text: string };
 
 /** Mostro scelto nel Builder, prima che il combattimento inizi. */
 export type MonsterSelection = {
@@ -69,6 +82,12 @@ export type ActiveEncounter = {
   activeIndex: number;
   round: number;
   isCombatActive: boolean;
+  /** Assente nei combattimenti salvati dalle versioni precedenti. */
+  log?: LogEntry[];
 };
 
-export type EncounterState = AsyncFeatureState & ActiveEncounter;
+/** Stato a cui torna Annulla; `text` è l'azione che verrebbe annullata. */
+export type Snapshot = Required<ActiveEncounter> & { text: string };
+
+/** `past` vale solo finché l'app resta aperta: non si salva. */
+export type EncounterState = AsyncFeatureState & Required<ActiveEncounter> & { past: Snapshot[] };

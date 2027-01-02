@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Star } from "lucide-react";
+import { bookOf } from "../campaign/campaign.reducer";
 import { useApp } from "../../app/providers/useApp";
 
 interface EventFormProps {
@@ -10,7 +11,9 @@ interface EventFormProps {
 
 /** Annota un avvenimento nella scena, con l'ora in cui succede. */
 export function EventForm({ planId, sceneId, sceneName }: EventFormProps) {
-  const { dispatch } = useApp();
+  const { state, dispatch } = useApp();
+  // Il giorno della storia, se il Master usa il calendario
+  const day = bookOf(state.campaign, state.session.plans.find((p) => p.id === planId)?.campaignId).calendar?.day;
   const [text, setText] = useState("");
   const [important, setImportant] = useState(false);
 
@@ -22,7 +25,7 @@ export function EventForm({ planId, sceneId, sceneName }: EventFormProps) {
         if (!text.trim()) return;
         dispatch({
           type: "SESSION_EVENT_ADD",
-          payload: { planId, sceneId, event: { id: crypto.randomUUID(), at: Date.now(), text: text.trim(), important } },
+          payload: { planId, sceneId, event: { id: crypto.randomUUID(), at: Date.now(), text: text.trim(), important, day } },
         });
         setText("");
         setImportant(false);

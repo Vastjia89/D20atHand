@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { Sparkles } from "lucide-react";
 import { FilterPanel } from "../../shared/components/FilterPanel";
 import { ResourceList } from "../../shared/components/ResourceList";
@@ -9,6 +8,7 @@ import { useSrd } from "../../shared/srd/useSrd";
 import { ClassSelect } from "../classFilter/ClassSelect";
 import { useClassFilter } from "../classFilter/useClassFilter";
 import { useUI } from "../ui/hooks/useUI";
+import { CompendiumTabs } from "../../shared/components/CompendiumTabs";
 
 const CASTERS = SRD_CLASSES.filter(isCaster);
 const LEVEL_NAMES = ["Trucchetti", ...Array.from({ length: 9 }, (_, i) => `${i + 1}° livello`)];
@@ -18,15 +18,11 @@ export default function SpellsPage() {
   const { openDrawer } = useUI();
   const { data, error } = useSrd("spells");
   const filter = useClassFilter();
-  const { params, update, className, character, level } = filter;
+  const { params, update, className, character, level, classes } = filter;
 
   // Tutto quello che la classe può lanciare a quel livello
-  const available = useMemo(() => {
-    if (!data || !className) return data;
-    const max = level === null ? 9 : maxSpellLevel(className, level);
-    const key = className.toLowerCase();
-    return data.filter((spell) => spell.classes.includes(key) && spell.level <= max);
-  }, [data, className, level]);
+  const available = !data || !className ? data : data.filter((spell) => classes.some((c) =>
+    spell.classes.includes(c.name.toLowerCase()) && spell.level <= (c.level === null ? 9 : maxSpellLevel(c.name, c.level))));
 
   const levels = LEVEL_NAMES.map((_, i) => i).filter((i) => available?.some((spell) => spell.level === i));
   const wanted = params.get("livello");
@@ -35,7 +31,9 @@ export default function SpellsPage() {
 
   const who = character?.name ?? className;
   let hint = "";
-  if (className && !isCaster(className)) {
+  if (classes.length > 1) {
+    hint = `${who} è multiclasse (${classes.map((c) => `${c.name} ${c.level}`).join(" / ")}): vedi gli incantesimi di ogni classe, fino al livello che quella classe permette da sola.`;
+  } else if (className && !isCaster(className)) {
     hint = `Nello SRD la classe ${className} non ha una lista di incantesimi.`;
   } else if (className && level !== null) {
     const max = maxSpellLevel(className, level);
@@ -52,6 +50,7 @@ export default function SpellsPage() {
 
   return (
     <section>
+      <CompendiumTabs />
       <header className="pageHeader">
         <h2 className="pageTitle">Incantesimi</h2>
       </header>

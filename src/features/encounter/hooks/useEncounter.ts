@@ -27,8 +27,8 @@ export function useEncounter() {
     dispatch({ type: "ENCOUNTER_NEXT_TURN" });
   }, [dispatch]);
 
-  const damage = useCallback((id: string, amount: number) => {
-    dispatch({ type: "ENCOUNTER_DAMAGE", payload: { id, amount } });
+  const damage = useCallback((id: string, amount: number, source?: string) => {
+    dispatch({ type: "ENCOUNTER_DAMAGE", payload: { id, amount, source } });
   }, [dispatch]);
 
   const heal = useCallback((id: string, amount: number) => {
@@ -79,8 +79,31 @@ export function useEncounter() {
     dispatch({ type: "ENCOUNTER_REORDER", payload: entities });
   }, [dispatch]);
 
+  const undo = useCallback(() => {
+    dispatch({ type: "ENCOUNTER_UNDO" });
+  }, [dispatch]);
+
+  const setHidden = useCallback((id: string, hidden: boolean) => {
+    dispatch({ type: "ENCOUNTER_SET_HIDDEN", payload: { id, hidden } });
+  }, [dispatch]);
+
+  const logRoll = useCallback((text: string) => {
+    dispatch({ type: "ENCOUNTER_LOG", payload: { text } });
+  }, [dispatch]);
+
+  const spendAbility = useCallback(
+    (id: string, patch: Pick<EncounterEntity, "used" | "legendaryUsed" | "hasRolledRecharge">, text: string) => {
+      dispatch({ type: "ENCOUNTER_USE_ABILITY", payload: { id, patch, text } });
+    },
+    [dispatch]
+  );
+
   return {
     ...encounter,
+    undo,
+    setHidden,
+    logRoll,
+    spendAbility,
     setStatus,
     addEntity,
     removeEntity,

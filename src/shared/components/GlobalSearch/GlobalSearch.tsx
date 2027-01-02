@@ -1,18 +1,23 @@
 import { useCallback, useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { useApp } from "../../../app/providers/useApp";
 import { filterByName, loadSrd } from "../../srd/srd";
-import { Search, Sparkles, Skull, Package, Users } from "lucide-react";
+import { entryOfSheet } from "../../../features/campaign/npc";
+import { ofActive } from "../../../features/campaign/party";
+import { searchEntries } from "../../../features/campaign/search";
+import { BookOpen, Search, Sparkles, Skull, Package, Users } from "lucide-react";
 import type { DrawerType } from "../../../features/ui/types";
 import type { ItemsTab } from "../../../features/items/itemTabs";
 
 type SearchResult = {
   index: string;
   name: string;
-  type: DrawerType;
+  type: DrawerType | "diary";
   tab?: ItemsTab;
 };
 
-const TYPE_LABELS: Record<DrawerType, string> = {
+const TYPE_LABELS: Record<DrawerType | "diary", string> = {
+  diary: "Diario",
   spell: "Incantesimo",
   monster: "Mostro",
   item: "Oggetto",
@@ -22,6 +27,7 @@ const TYPE_LABELS: Record<DrawerType, string> = {
 
 export default function GlobalSearch() {
   const { state, dispatch } = useApp();
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -68,19 +74,24 @@ export default function GlobalSearch() {
         ]);
         if (cancelled) return;
 
+        const entries = ofActive(state.campaign.entries, state.campaign);
         const all: SearchResult[] = [
           ...spells.map(({ id, name }) => ({ index: id, name, type: "spell" as const })),
           ...monsters.map(({ id, name }) => ({ index: id, name, type: "monster" as const })),
           ...equipment.map(({ id, name }) => ({ index: id, name, type: "item" as const, tab: "equipment" as const })),
           ...magicItems.map(({ id, name }) => ({ index: id, name, type: "item" as const, tab: "magic-items" as const })),
-          ...state.roster.entities.map((e) => ({ index: e.id, name: e.name, type: "roster" as const })),
+          // I PNG si trovano già nel diario
+          ...state.roster.entities.filter((e) => e.type === "pc" || !entryOfSheet(entries, e.id)).map((e) => ({ index: e.id, name: e.name, type: "roster" as const })),
         ];
 
+        // Nel diario si cerca anche negli appunti: "mercante" trova la persona, non solo il nome
+        const diary = searchEntries(entries, query).slice(0, 4)
+          .map((e) => ({ index: e.id, name: e.name || "Senza nome", type: "diary" as const }));
         const filtered = filterByName(all, query)
           .sort((a, b) => a.name.length - b.name.length)
-          .slice(0, 12);
+          .slice(0, 12 - diary.length);
 
-        setResults(filtered);
+        setResults([...diary, ...filtered]);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -91,9 +102,14 @@ export default function GlobalSearch() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, state.roster.entities]);
+  }, [query, state.roster.entities, state.campaign]);
 
   const selectItem = (item: SearchResult) => {
+    if (item.type === "diary") {
+      navigate(`/diary?voce=${item.index}`);
+      close();
+      return;
+    }
     let index = item.index;
     if (item.type === 'item') index = `${item.tab}/${item.index}`;
     
@@ -138,6 +154,7 @@ export default function GlobalSearch() {
               {r.type === 'spell' && <Sparkles size={16} className="typeIcon spell" />}
               {r.type === 'monster' && <Skull size={16} className="typeIcon monster" />}
               {r.type === 'item' && <Package size={16} className="typeIcon item" />}
+              {r.type === 'diary' && <BookOpen size={16} className="typeIcon roster" />}
               {r.type === 'roster' && <Users size={16} className="typeIcon roster" />}
               
               <span className="name">{r.name}</span>

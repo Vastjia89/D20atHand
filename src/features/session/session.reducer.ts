@@ -4,7 +4,9 @@ import type { CastMember } from "../encounter/combatants";
 export const SCENE_KINDS = ["Esplorazione", "Interazione sociale", "Combattimento", "Pausa", "Altro"];
 
 /** Qualcosa che è successo al tavolo; `at` è l'ora in cui è stato annotato. */
-export type SceneEvent = { id: string; at: number; text: string; important: boolean };
+export type SceneEvent = { id: string; at: number; text: string; important: boolean;
+  /** Giorno della storia e persone coinvolte. Senza `who` valgono i nomi scritti nel testo. */
+  day?: number; who?: string[] };
 
 export type Scene = {
   id: string;
@@ -28,6 +30,8 @@ export type SessionPlan = {
   scenes: Scene[];
   /** "Il segreto dietro la storia": solo per il Master, da non condividere mai con i giocatori. */
   secret?: string;
+  /** Assente se la scaletta non è di una campagna precisa. */
+  campaignId?: string;
 };
 
 /** `runningSince` è null quando la sessione è in pausa. */
@@ -48,13 +52,19 @@ export type SessionAction =
   | { type: "SESSION_PAUSE"; payload: { now: number } }
   | { type: "SESSION_STOP"; payload: { now: number } }
   | { type: "SESSION_EVENT_ADD"; payload: { planId: string; sceneId: string; event: SceneEvent } }
+  | { type: "SESSION_EVENT_EDIT"; payload: { planId: string; eventId: string; changes: Pick<SceneEvent, "day" | "who"> } }
+  | { type: "SESSION_EVENTS_DAY"; payload: { planId: string; day: number } }
   | { type: "SESSION_TIMER_ADD"; payload: SessionTimer }
   | { type: "SESSION_TIMER_TOGGLE"; payload: { id: string; now: number } }
   | { type: "SESSION_TIMER_RESET"; payload: { id: string } }
-  | { type: "SESSION_TIMER_REMOVE"; payload: { id: string } };
+  | { type: "SESSION_TIMER_REMOVE"; payload: { id: string } }
+  | { type: "CAMPAIGNS_REMOVE"; payload: { id: string } };
 
 const mapScene = (state: SessionState, planId: string, sceneId: string, change: (s: Scene) => Scene): SessionPlan[] =>
   state.plans.map((p) => p.id !== planId ? p : { ...p, scenes: p.scenes.map((s) => (s.id === sceneId ? change(s) : s)) });
+
+const mapEvents = (state: SessionState, planId: string, change: (e: SceneEvent) => SceneEvent): SessionPlan[] =>
+  state.plans.map((p) => p.id !== planId ? p : { ...p, scenes: p.scenes.map((s) => (s.events ? { ...s, events: s.events.map(change) } : s)) });
 
 /** Aggiunge alla scena in corso il tempo passato dall'ultimo avvio e la mette in pausa. */
 function settle(state: SessionState, now: number, done = false): SessionState {
@@ -89,6 +99,9 @@ export function sessionReducer(state: SessionState = initialSessionState, action
       const { id } = action.payload;
       return { ...state, plans: state.plans.filter((p) => p.id !== id), live: state.live?.planId === id ? null : state.live };
     }
+    case "CAMPAIGNS_REMOVE":
+      // Eliminando una campagna le sue scalette restano, senza campagna
+      return { ...state, plans: state.plans.map((p) => (p.campaignId === action.payload.id ? { ...p, campaignId: undefined } : p)) };
     case "SESSION_GO": {
       const { planId, sceneId, now } = action.payload;
       if (!state.plans.find((p) => p.id === planId)?.scenes.some((s) => s.id === sceneId)) return state;
@@ -119,6 +132,13 @@ export function sessionReducer(state: SessionState = initialSessionState, action
       const { planId, sceneId, event } = action.payload;
       return { ...state, plans: mapScene(state, planId, sceneId, (s) => ({ ...s, events: [...(s.events ?? []), event] })) };
     }
+    case "SESSION_EVENT_EDIT": {
+      const { planId, eventId, changes } = action.payload;
+      return { ...state, plans: mapEvents(state, planId, (e) => (e.id === eventId ? { ...e, ...changes } : e)) };
+    }
+    case "SESSION_EVENTS_DAY":
+      // Solo agli avvenimenti che non hanno ancora un giorno
+      return { ...state, plans: mapEvents(state, action.payload.planId, (e) => ({ ...e, day: e.day ?? action.payload.day })) };
     case "SESSION_TIMER_ADD":
       return { ...state, timers: [...state.timers, action.payload] };
     case "SESSION_TIMER_TOGGLE": {

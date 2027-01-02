@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Brain, Dices, GripVertical, MessageSquare, ScrollText, Shield, Trash2 } from "lucide-react";
+import { Brain, Dices, Eye, EyeOff, GripVertical, MessageSquare, ScrollText, Shield, Trash2 } from "lucide-react";
 import { rollD20 } from "../../../shared/lib/encounterUtils";
 import { SrdText } from "../../../shared/components/SrdText";
 import { useSrd } from "../../../shared/srd/useSrd";
@@ -9,6 +9,7 @@ import { CONDITIONS, isDead, isOut, isStable, maxHp, MAX_EXHAUSTION } from "../c
 import { useEncounter } from "../hooks/useEncounter";
 import { useOpenSheet } from "../hooks/useOpenSheet";
 import type { EncounterEntity } from "../types";
+import { MonsterActions } from "./MonsterActions";
 import { Token } from "./Token";
 
 const TOKEN_SIZE = 36;
@@ -199,7 +200,7 @@ function Conditions({ entity }: { entity: EncounterEntity }) {
 }
 
 export function CombatantCard({ entity, isActive }: { entity: EncounterEntity; isActive: boolean }) {
-  const { removeEntity, updateEntity, resolveConcentration } = useEncounter();
+  const { removeEntity, updateEntity, resolveConcentration, setHidden } = useEncounter();
   const openSheet = useOpenSheet()(entity.source);
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: entity.id });
   const concentrationDc = entity.concentrationChecks?.[0];
@@ -224,7 +225,7 @@ export function CombatantCard({ entity, isActive }: { entity: EncounterEntity; i
             ) : (
               <span className="cName">{entity.name}</span>
             )}
-            <span className="cType">{statusLabel(entity)}</span>
+            <span className="cType">{statusLabel(entity)}{entity.hidden && " · nascosto ai giocatori"}</span>
           </div>
         </div>
 
@@ -242,6 +243,17 @@ export function CombatantCard({ entity, isActive }: { entity: EncounterEntity; i
         </div>
 
         <div className="combatantActions">
+          {entity.type === "monster" && (
+            <button
+              className={`iconBtn ${entity.hidden ? "active" : ""}`}
+              title={entity.hidden ? "Nascosto ai giocatori: tocca per mostrarlo" : "Nascondi ai giocatori"}
+              aria-label={`Nascondi ai giocatori ${entity.name}`}
+              aria-pressed={!!entity.hidden}
+              onClick={() => setHidden(entity.id, !entity.hidden)}
+            >
+              {entity.hidden ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          )}
           <button
             className={`iconBtn ${entity.isConcentrating ? "active" : ""}`}
             title="Concentrazione"
@@ -275,6 +287,8 @@ export function CombatantCard({ entity, isActive }: { entity: EncounterEntity; i
           <button className="btn" onClick={() => resolveConcentration(entity.id, false)}>Fallito</button>
         </div>
       )}
+
+      <MonsterActions entity={entity} isActive={isActive} />
 
       <div className="cardExtra">
         <Conditions entity={entity} />

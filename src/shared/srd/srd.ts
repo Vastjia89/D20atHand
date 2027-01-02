@@ -1,4 +1,4 @@
-import type { Equipment, MagicItem, Monster, Spell, SrdEntry, SrdRule } from "./types";
+import type { CharacterClass, Equipment, MagicItem, Monster, Race, Spell, SrdEntry, SrdRule } from "./types";
 
 /**
  * Compendio in italiano ufficiale, preso dal System Reference Document 5.1
@@ -12,6 +12,8 @@ type SrdFiles = {
   "magic-items": MagicItem;
   "weapon-properties": SrdRule;
   conditions: SrdRule;
+  races: Race;
+  classes: CharacterClass;
 };
 export type SrdFile = keyof SrdFiles;
 
@@ -22,6 +24,8 @@ const importers: Record<SrdFile, () => Promise<{ default: string }>> = {
   "magic-items": () => import("./data/magic-items.json?raw"),
   "weapon-properties": () => import("./data/weapon-properties.json?raw"),
   conditions: () => import("./data/conditions.json?raw"),
+  races: () => import("./data/races.json?raw"),
+  classes: () => import("./data/classes.json?raw"),
 };
 
 export function isSrdFile(value: string | undefined): value is SrdFile {

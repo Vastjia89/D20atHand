@@ -1,4 +1,5 @@
 import { SRD_CLASSES } from "../../shared/srd/srd";
+import { classLabel } from "../roster/rules";
 import type { ClassFilterState } from "./useClassFilter";
 
 interface ClassSelectProps {
@@ -25,7 +26,7 @@ export function ClassSelect({ filter, classes = SRD_CLASSES, withLevel }: ClassS
         {characters.length > 0 && (
           <optgroup label="Personaggi">
             {characters.map((c) => (
-              <option key={c.id} value={`pg:${c.id}`}>{c.name} ({matchLabel(c.className, c.level)})</option>
+              <option key={c.id} value={`pg:${c.id}`}>{c.name} ({c.sheet?.multiclass?.length ? classLabel(c) : `${c.className} liv. ${c.level ?? 1}`})</option>
             ))}
           </optgroup>
         )}
@@ -46,5 +47,3 @@ export function ClassSelect({ filter, classes = SRD_CLASSES, withLevel }: ClassS
     </>
   );
 }
-
-const matchLabel = (className = "", level = 1) => `${className} liv. ${level}`;

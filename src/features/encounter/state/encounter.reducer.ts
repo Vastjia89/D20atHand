@@ -4,6 +4,7 @@ import {
   applyDamage, applyDeathSave, applyHealing, grantTempHp, isOut, resolveConcentration, setExhaustion,
   toggleCondition, withUniqueName,
 } from "../combatRules";
+import { addLog, remember, undo } from "../history";
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
@@ -16,6 +17,8 @@ export const initialEncounterState: EncounterState = {
   activeIndex: 0,
   round: 1,
   isCombatActive: false,
+  log: [],
+  past: [],
 };
 
 const byInitiative = (a: EncounterEntity, b: EncounterEntity) => b.initiative - a.initiative;
@@ -36,16 +39,35 @@ function withOrder(state: EncounterState, entities: EncounterEntity[]): Encounte
   return { ...state, entities, activeIndex };
 }
 
+/** All'inizio del proprio turno una creatura recupera le azioni leggendarie e può tirare la ricarica. */
+function beginTurn(state: EncounterState): EncounterState {
+  const active = state.entities[state.activeIndex];
+  if (!active?.legendaryUsed && !active?.hasRolledRecharge) return state;
+  return updateOne(state, active.id, (e) => ({ ...e, legendaryUsed: 0, hasRolledRecharge: false }));
+}
+
+/** Dà ai mostri visibili un numero che non cambia più: i giocatori possono dire "attacco la creatura 3". */
+function withNumbers(entities: EncounterEntity[]): EncounterEntity[] {
+  let last = Math.max(0, ...entities.map((e) => e.number ?? 0));
+  return entities.map((e) => (e.type === "monster" && !e.hidden && !e.number ? { ...e, number: ++last } : e));
+}
+
+/** Ogni cambiamento passa da qui: registro e Annulla restano sempre allineati. */
 export function encounterReducer(
   state: EncounterState = initialEncounterState,
   action: EncounterAction
 ): EncounterState {
+  if (action.type === "ENCOUNTER_UNDO") return undo(state);
+  return remember(state, applyAction(state, action), action);
+}
+
+function applyAction(state: EncounterState, action: EncounterAction): EncounterState {
   switch (action.type) {
     case "ENCOUNTER_SET_STATUS":
       return { ...state, status: action.payload.status, error: action.payload.error ?? null };
 
     case "ENCOUNTER_ADD":
-      return withOrder(state, withUniqueName(state.entities, action.payload));
+      return withOrder(state, withNumbers(withUniqueName(state.entities, action.payload)));
 
     case "ENCOUNTER_REMOVE": {
       const entities = state.entities.filter((e) => e.id !== action.payload.id);
@@ -53,9 +75,9 @@ export function encounterReducer(
       if (active?.id !== action.payload.id) return withOrder(state, entities);
 
       // Esce chi stava agendo: tocca al successivo, o al primo del round dopo.
-      if (state.activeIndex < entities.length) return { ...state, entities };
+      if (state.activeIndex < entities.length) return beginTurn({ ...state, entities });
       const startsNewRound = state.isCombatActive && entities.length > 0;
-      return { ...state, entities, activeIndex: 0, round: startsNewRound ? state.round + 1 : state.round };
+      return beginTurn({ ...state, entities, activeIndex: 0, round: startsNewRound ? state.round + 1 : state.round });
     }
 
     case "ENCOUNTER_SET_ACTIVE": {
@@ -73,7 +95,7 @@ export function encounterReducer(
       while (!allOut && isOut(state.entities[(state.activeIndex + steps) % len])) steps++;
       const nextIndex = (state.activeIndex + steps) % len;
       const nextRound = state.activeIndex + steps >= len ? state.round + 1 : state.round;
-      return { ...state, activeIndex: nextIndex, round: nextRound, isCombatActive: true };
+      return beginTurn({ ...state, activeIndex: nextIndex, round: nextRound, isCombatActive: true });
     }
 
     case "ENCOUNTER_DAMAGE":
@@ -106,13 +128,26 @@ export function encounterReducer(
     case "ENCOUNTER_UPDATE_ENTITY":
       return updateOne(state, action.payload.id, (e) => ({ ...e, ...action.payload.patch }));
 
+    case "ENCOUNTER_USE_ABILITY":
+      return updateOne(state, action.payload.id, (e) => ({ ...e, ...action.payload.patch }));
+
+    case "ENCOUNTER_SET_HIDDEN": {
+      const { id, hidden } = action.payload;
+      // Chi si nasconde perde il numero: ne riceve uno nuovo quando torna visibile.
+      const next = updateOne(state, id, (e) => ({ ...e, hidden, number: undefined }));
+      return { ...next, entities: withNumbers(next.entities) };
+    }
+
+    case "ENCOUNTER_LOG":
+      return { ...state, log: addLog(state.log, state.round, action.payload.text) };
+
     case "ENCOUNTER_SET_ROUND":
       return { ...state, round: action.payload };
 
     case "ENCOUNTER_START":
       return {
         ...state,
-        entities: action.payload.reduce(withUniqueName, []).sort(byInitiative),
+        entities: withNumbers(action.payload.reduce(withUniqueName, []).sort(byInitiative)),
         activeIndex: 0,
         round: 1,
         isCombatActive: true,

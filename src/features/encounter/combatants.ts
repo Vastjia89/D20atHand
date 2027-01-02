@@ -16,7 +16,7 @@ export const sourceKey = (source?: EncounterSource): string =>
 export function rosterCombatant(entity: RosterEntity): EncounterEntity {
   return {
     id: crypto.randomUUID(),
-    name: entity.name,
+    name: entity.name || "Senza nome",
     type: entity.type === "pc" ? "pc" : "monster",
     ...(entity.type === "npc" && { isNpc: true }),
     initiative: rollD20() + (entity.initiativeBonus ?? 0),
@@ -24,6 +24,8 @@ export function rosterCombatant(entity: RosterEntity): EncounterEntity {
     hpCurrent: entity.hpCurrent ?? entity.hpMax,
     ac: entity.ac,
     conditions: [],
+    ...(entity.sheet?.tempHp && { tempHp: entity.sheet.tempHp }),
+    ...(entity.sheet?.exhaustion && { exhaustion: entity.sheet.exhaustion }),
     source: { rosterId: entity.id },
   };
 }

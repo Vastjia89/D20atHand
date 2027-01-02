@@ -4,7 +4,7 @@ const MAX_SIDE = 640;
  * Rimpicciolisce l'immagine e la ricrea da zero: occupa poco spazio
  * e non conserva i dati nascosti della foto, come il luogo dello scatto.
  */
-export async function resizeImage(file: File): Promise<string> {
+export async function resizeImage(file: File, maxSide = MAX_SIDE): Promise<string> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
@@ -12,7 +12,7 @@ export async function resizeImage(file: File): Promise<string> {
     throw new Error("Questo file non è un'immagine leggibile. Usa JPG, PNG o WebP.");
   }
 
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
   canvas.height = Math.max(1, Math.round(bitmap.height * scale));

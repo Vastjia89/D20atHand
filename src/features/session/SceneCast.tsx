@@ -9,18 +9,22 @@ import { addToCast, MAX_COUNT, sourceKey, templateCast, type CastMember } from "
 import { Token } from "../encounter/components/Token";
 import { useEncounterLibrary } from "../encounter/hooks/useEncounterLibrary";
 import { useOpenSheet } from "../encounter/hooks/useOpenSheet";
+import { entryOfSheet, sheetIdOf } from "../campaign/npc";
+import { activeCampaign, canMeet } from "../campaign/party";
 import { ROSTER_TYPE_LABELS } from "../roster/types";
 import { NpcForm } from "./NpcForm";
 
 interface SceneCastProps {
   cast: CastMember[];
   sceneName: string;
+  /** Campagna della scaletta: i nuovi PNG nascono lì. */
+  campaignId?: string;
   isCurrent: boolean;
   onChange: (cast: CastMember[]) => void;
 }
 
 /** Chi c'è nella scena: solo le creature scelte dal Master. */
-export function SceneCast({ cast, sceneName, isCurrent, onChange }: SceneCastProps) {
+export function SceneCast({ cast, sceneName, campaignId, isCurrent, onChange }: SceneCastProps) {
   const { state } = useApp();
   const openSheet = useOpenSheet();
   const [isPicking, setIsPicking] = useState(false);
@@ -33,8 +37,9 @@ export function SceneCast({ cast, sceneName, isCurrent, onChange }: SceneCastPro
           {cast.map((member) => {
             const { source } = member;
             const person = "rosterId" in source ? roster.find((e) => e.id === source.rosterId) : undefined;
-            const isMissing = "rosterId" in source && !person;
-            const name = person?.name ?? member.name;
+            const entry = "rosterId" in source ? entryOfSheet(state.campaign.entries, source.rosterId) : undefined;
+            const isMissing = "rosterId" in source && !person && !entry;
+            const name = entry?.name || person?.name || member.name;
             const setCount = (count: number) => onChange(cast.map((m) => (m.id === member.id ? { ...m, count } : m)));
             return (
               <li key={member.id}>
@@ -61,27 +66,30 @@ export function SceneCast({ cast, sceneName, isCurrent, onChange }: SceneCastPro
         </button>
         {isCurrent && cast.length > 0 && <Link className="btn" to="/encounter"><Sword size={16} /> Vai all'incontro</Link>}
       </div>
-      {isPicking && <CastPicker cast={cast} onAdd={(added) => onChange(addToCast(cast, added))} />}
+      {isPicking && <CastPicker cast={cast} campaignId={campaignId} onAdd={(added) => onChange(addToCast(cast, added))} />}
     </div>
   );
 }
 
 const MAX_RESULTS = 20;
 
-function CastPicker({ cast, onAdd }: { cast: CastMember[]; onAdd: (added: Omit<CastMember, "id">[]) => void }) {
+function CastPicker({ cast, campaignId, onAdd }: { cast: CastMember[]; campaignId?: string; onAdd: (added: Omit<CastMember, "id">[]) => void }) {
   const { state } = useApp();
   const { templates, homebrew, error } = useEncounterLibrary();
   const { data: monsters } = useSrd("monsters");
   const [query, setQuery] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
+  const home = campaignId ?? activeCampaign(state.campaign)?.id;
+
   if (isCreating) {
     return (
       <NpcForm
         initialName={query.trim()}
+        campaignId={home}
         onCancel={() => setIsCreating(false)}
         onCreated={(npc) => {
-          onAdd([{ name: npc.name, count: 1, source: { rosterId: npc.id } }]);
+          onAdd([{ name: npc.name, count: 1, source: { rosterId: sheetIdOf(npc) } }]);
           setQuery("");
           setIsCreating(false);
         }}
@@ -89,7 +97,9 @@ function CastPicker({ cast, onAdd }: { cast: CastMember[]; onAdd: (added: Omit<C
     );
   }
 
-  const people = filterByName(state.roster.entities.filter((e) => e.type !== "pc"), query);
+  const { entities } = state.roster;
+  const npcs = filterByName(state.campaign.entries.filter((e) => e.kind === "PNG" && canMeet(e, { campaignId: home })), query);
+  const creatures = filterByName(entities.filter((e) => e.type !== "pc" && !entryOfSheet(state.campaign.entries, e.id)), query);
   const own = filterByName(homebrew, query);
   const saved = filterByName(templates, query);
   const official = query.trim() ? filterByName(monsters ?? [], query) : [];
@@ -115,8 +125,10 @@ function CastPicker({ cast, onAdd }: { cast: CastMember[]; onAdd: (added: Omit<C
       </button>
       {error && <p className="builderError" role="alert">{error}</p>}
       <div className="castResults">
-        {people.length > 0 && <h5>I tuoi PNG e creature</h5>}
-        {people.map((e) => option(e.id, e.name, e.role ?? ROSTER_TYPE_LABELS[e.type], { rosterId: e.id }))}
+        {npcs.length > 0 && <h5>I tuoi PNG</h5>}
+        {npcs.map((e) => option(e.id, e.name || "Senza nome", [e.role ?? "PNG", !entities.some((s) => s.id === sheetIdOf(e)) && "senza valori"].filter(Boolean).join(" · "), { rosterId: sheetIdOf(e) }))}
+        {creatures.length > 0 && <h5>Le tue creature</h5>}
+        {creatures.map((e) => option(e.id, e.name, e.role ?? ROSTER_TYPE_LABELS[e.type], { rosterId: e.id }))}
         {saved.length > 0 && <h5>Incontri salvati</h5>}
         {saved.map((t) => {
           const added = templateCast(t);

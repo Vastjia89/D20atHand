@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Check, Flag, ListChecks, LockKeyhole, Pause, Play, Plus, RotateCcw, Save, SkipForward, Trash2 } from "lucide-react";
+import { Flag, ListChecks, LockKeyhole, Pause, Play, Plus, RotateCcw, Save, SkipForward, Trash2 } from "lucide-react";
 import { useApp } from "../../app/providers/useApp";
 import { persistenceService } from "../../shared/persistence/persistence.service";
-import { MINUTE, nextScene, SCENE_KINDS, sceneSpent, timeToEnd, type Scene, type SessionPlan } from "./session.reducer";
-import { SceneCast } from "./SceneCast";
-import { SceneDiary } from "./SceneDiary";
+import { CampaignSelect } from "../campaign/CampaignSelect";
+import { OrphanNotice } from "../campaign/OrphanNotice";
+import { activeCampaign, ofActive } from "../campaign/party";
+import { nextScene, SCENE_KINDS, sceneSpent, timeToEnd, type Scene, type SessionPlan } from "./session.reducer";
+import { OpenScreenButton } from "../players/OpenScreenButton";
+import { lastPlan, rememberPlan } from "./nextPlan";
+import { SceneItem } from "./SceneItem";
 import { SessionRecap } from "./SessionRecap";
 import { formatClock, formatHour, formatMinutes } from "./time";
 import { TimerForm } from "./TimerForm";
 import { useNow } from "./useNow";
-
-const LAST_PLAN_KEY = "d20-at-hand:last-plan";
 
 const newScene = (): Scene => ({
   id: crypto.randomUUID(), title: "", kind: SCENE_KINDS[0], minutes: 30, notes: "", done: false, spent: 0,
@@ -18,14 +20,21 @@ const newScene = (): Scene => ({
 
 export default function SessionPage() {
   const { state, dispatch } = useApp();
-  const { plans, live } = state.session;
-  const [openId, setOpenId] = useState<string | null>(() => live?.planId ?? localStorage.getItem(LAST_PLAN_KEY));
+  const { plans: allPlans, live } = state.session;
+  const { campaigns } = state.campaign;
+  const active = activeCampaign(state.campaign);
+  const plans = ofActive(allPlans, state.campaign);
+  const orphans = allPlans.filter((p) => !p.campaignId);
+  const nameOf = (id?: string) => campaigns?.find((c) => c.id === id)?.name;
+  /** La sessione in corso, quando è di un'altra campagna e quindi non è nell'elenco. */
+  const liveElsewhere = live && !plans.some((p) => p.id === live.planId) ? allPlans.find((p) => p.id === live.planId) : undefined;
+  const [openId, setOpenId] = useState<string | null>(() => live?.planId ?? lastPlan());
   const [saveMessage, setSaveMessage] = useState("");
   const plan = plans.find((p) => p.id === openId) ?? plans[0];
 
   /** Ricorda la scaletta aperta, per ritrovarla tornando nella pagina. */
   const openPlan = (id: string) => {
-    localStorage.setItem(LAST_PLAN_KEY, id);
+    rememberPlan(id);
     setOpenId(id);
   };
 
@@ -42,7 +51,7 @@ export default function SessionPage() {
 
   const createPlan = () => {
     const created: SessionPlan = {
-      id: crypto.randomUUID(), name: `Sessione ${plans.length + 1}`, date: "", scenes: [newScene()],
+      id: crypto.randomUUID(), name: `Sessione ${plans.length + 1}`, date: "", scenes: [newScene()], campaignId: active?.id,
     };
     dispatch({ type: "SESSION_PLAN_SAVE", payload: created });
     openPlan(created.id);
@@ -52,32 +61,48 @@ export default function SessionPage() {
     <section className="sessionPage">
       <header className="pageHeader">
         <h2 className="pageTitle">Sessione</h2>
-        <p className="muted">Prepara la scaletta, poi segui i tempi mentre giochi.</p>
+        <p className="muted">Il tuo canovaccio: preparalo prima, consultalo e cambialo mentre giochi.</p>
       </header>
+      {liveElsewhere && (
+        <div className="campaignNotice">
+          <p>È in corso "{liveElsewhere.name || "Senza nome"}", {nameOf(liveElsewhere.campaignId) ? `della campagna ${nameOf(liveElsewhere.campaignId)}` : "senza campagna"}.</p>
+          <button type="button" className="btn" onClick={() => {
+            dispatch({ type: "CAMPAIGNS_USE", payload: { id: liveElsewhere.campaignId } });
+            openPlan(liveElsewhere.id);
+          }}><Play size={16} /> Vai alla sessione in corso</button>
+        </div>
+      )}
+      <OrphanNotice count={orphans.length} one="scaletta" many="scalette" onAdopt={(campaignId) => orphans.forEach((p) =>
+        dispatch({ type: "SESSION_PLAN_SAVE", payload: { ...p, campaignId } }))} />
 
       <div className="sessionPlans">
         {plans.length > 0 && (
           <select aria-label="Scaletta aperta" value={plan?.id ?? ""} onChange={(e) => openPlan(e.target.value)}>
             {plans.map((p) => (
-              <option key={p.id} value={p.id}>{p.name || "Senza nome"}{p.date && ` (${p.date.split("-").reverse().join("/")})`}</option>
+              <option key={p.id} value={p.id}>{p.name || "Senza nome"}{p.date && ` (${p.date.split("-").reverse().join("/")})`}{!active && nameOf(p.campaignId) && ` · ${nameOf(p.campaignId)}`}</option>
             ))}
           </select>
         )}
         <button className="btn" onClick={createPlan}><Plus size={16} /> Nuova scaletta</button>
         {plan && <button className="btn primary" onClick={saveNow}><Save size={16} /> Salva</button>}
+        <OpenScreenButton mode="logo" />
       </div>
-      {plan && <p className="muted saveStatus" role="status">{saveMessage} Ogni modifica si salva da sola su questo dispositivo.</p>}
+      {(plan || saveMessage) && <p className="muted saveStatus" role="status">{saveMessage} Ogni modifica si salva da sola su questo dispositivo.</p>}
 
       {plan
-        ? <PlanEditor key={plan.id} plan={plan} />
-        : <div className="emptyState">Non hai ancora una scaletta. Creane una per preparare la prossima serata.</div>}
+        ? <PlanEditor key={plan.id} plan={plan} onMove={(campaignId) => {
+            dispatch({ type: "SESSION_PLAN_SAVE", payload: { ...plan, campaignId } });
+            // Con una campagna in uso la scaletta esce dall'elenco: va detto dov'è finita
+            if (active) setSaveMessage(`"${plan.name || "Senza nome"}" ora è ${nameOf(campaignId) ? `nella campagna ${nameOf(campaignId)}` : "senza campagna"}.`);
+          }} />
+        : <div className="emptyState">{active ? `${active.name} non ha ancora una scaletta.` : "Non hai ancora una scaletta."} Creane una per preparare la prossima serata.</div>}
+      {!plan && <TimerForm />}
 
-      <TimerForm />
     </section>
   );
 }
 
-function PlanEditor({ plan }: { plan: SessionPlan }) {
+function PlanEditor({ plan, onMove }: { plan: SessionPlan; onMove: (campaignId?: string) => void }) {
   const { state, dispatch } = useApp();
   const { live: anyLive } = state.session;
   const live = anyLive?.planId === plan.id ? anyLive : null;
@@ -91,26 +116,34 @@ function PlanEditor({ plan }: { plan: SessionPlan }) {
     [scenes[index], scenes[index + step]] = [scenes[index + step], scenes[index]];
     save({ scenes });
   };
-  const go = (sceneId: string) => {
+  const go = (sceneId: string, at: number) => {
     if (anyLive && !live && !window.confirm("C'è già un'altra sessione in corso. Vuoi passare a questa?")) return;
-    dispatch({ type: "SESSION_GO", payload: { planId: plan.id, sceneId, now: Date.now() } });
+    dispatch({ type: "SESSION_GO", payload: { planId: plan.id, sceneId, now: at } });
+  };
+
+  const addScene = () => {
+    const scene = newScene();
+    save({ scenes: [...plan.scenes, scene] });
+    setPicked(scene.id);
   };
 
   const planned = plan.scenes.reduce((sum, s) => sum + s.minutes, 0);
   const spent = plan.scenes.reduce((sum, s) => sum + sceneSpent(s, live, now), 0);
   const firstToDo = plan.scenes.find((s) => !s.done);
+  // Si apre da sola la scena in corso; il Master può aprirne un'altra, "" se le chiude tutte
+  const [picked, setPicked] = useState<string | null>(null);
+  const [followed, setFollowed] = useState(live?.sceneId);
+  if (followed !== live?.sceneId) {
+    setFollowed(live?.sceneId);
+    if (live) setPicked(null);
+  }
+  const openId = picked ?? live?.sceneId ?? (firstToDo ?? plan.scenes[0])?.id;
   const next = live ? nextScene(plan, live.sceneId) : null;
   const hasStarted = !!live || plan.scenes.some((s) => s.done || s.spent > 0 || s.events?.length);
 
   return (
     <>
       <div className="sessionPanel sessionHead">
-        <label>Nome
-          <input value={plan.name} onChange={(e) => save({ name: e.target.value })} maxLength={80} />
-        </label>
-        <label>Data
-          <input type="date" value={plan.date} onChange={(e) => save({ date: e.target.value })} />
-        </label>
         <dl className="sessionTimes">
           <div><dt>Durata prevista</dt><dd>{formatMinutes(planned)}</dd></div>
           <div><dt>Giocato</dt><dd>{formatClock(spent)}</dd></div>
@@ -132,7 +165,7 @@ function PlanEditor({ plan }: { plan: SessionPlan }) {
           ) : (
             <>
               {firstToDo && (
-                <button className="btn primary" onClick={() => go(firstToDo.id)}>
+                <button className="btn primary" onClick={() => go(firstToDo.id, Date.now())}>
                   <Play size={16} /> {spent > 0 ? "Riprendi la sessione" : "Inizia la sessione"}
                 </button>
               )}
@@ -159,87 +192,42 @@ function PlanEditor({ plan }: { plan: SessionPlan }) {
             <Trash2 size={16} /> Elimina
           </button>
         </div>
+      <details className="sessionDetails" open={!hasStarted}>
+        <summary>Nome, data e campagna</summary>
+        <div className="sessionHead">
+        <label>Nome
+          <input value={plan.name} onChange={(e) => save({ name: e.target.value })} maxLength={80} />
+        </label>
+        <label>Data
+          <input type="date" value={plan.date} onChange={(e) => save({ date: e.target.value })} />
+        </label>
+        <CampaignSelect value={plan.campaignId} onChange={onMove} />
+        </div>
+      </details>
       </div>
 
       <h3 className="resourceGroup"><ListChecks size={18} aria-hidden="true" /> Scaletta <span>{plan.scenes.filter((s) => s.done).length} / {plan.scenes.length} fatte</span></h3>
-      <ol className="sceneList">
-        {plan.scenes.map((scene, i) => {
-          const time = sceneSpent(scene, live, now);
-          const isCurrent = live?.sceneId === scene.id;
-          const isLate = scene.minutes > 0 && time > scene.minutes * MINUTE;
-          const label = scene.title || `scena ${i + 1}`;
-          return (
-            <li key={scene.id} className={`sceneCard ${isCurrent ? "current" : ""} ${scene.done ? "done" : ""}`}>
-              <div className="sceneCard__main">
-                <input
-                  type="checkbox"
-                  aria-label={`Fatta: ${label}`}
-                  checked={scene.done}
-                  disabled={isCurrent}
-                  onChange={(e) => saveScene(scene.id, { done: e.target.checked })}
-                />
-                <input
-                  className="sceneCard__title"
-                  value={scene.title}
-                  placeholder={`Titolo della scena ${i + 1}`}
-                  aria-label={`Titolo della scena ${i + 1}`}
-                  maxLength={120}
-                  onChange={(e) => saveScene(scene.id, { title: e.target.value })}
-                />
-              </div>
-              <div className="sceneCard__row">
-                <select aria-label={`Tipo: ${label}`} value={scene.kind} onChange={(e) => saveScene(scene.id, { kind: e.target.value })}>
-                  {SCENE_KINDS.map((k) => <option key={k}>{k}</option>)}
-                </select>
-                <label className="sceneCard__minutes">
-                  <input
-                    type="number"
-                    min={0}
-                    max={600}
-                    value={scene.minutes || ""}
-                    placeholder="0"
-                    aria-label={`Minuti previsti: ${label}`}
-                    onChange={(e) => saveScene(scene.id, { minutes: Math.min(600, Math.max(0, Math.round(Number(e.target.value) || 0))) })}
-                  /> min
-                </label>
-                {time > 0 && <span className={`sceneCard__spent ${isLate ? "late" : ""}`}>{formatClock(time)}</span>}
-              </div>
-              <textarea
-                value={scene.notes}
-                rows={2}
-                placeholder="Cosa succede, PNG, indizi, tesori..."
-                aria-label={`Appunti: ${label}`}
-                onChange={(e) => saveScene(scene.id, { notes: e.target.value })}
-              />
-              <SceneCast cast={scene.cast ?? []} sceneName={label} isCurrent={isCurrent} onChange={(cast) => saveScene(scene.id, { cast })} />
-              {hasStarted && (
-                <SceneDiary planId={plan.id} scene={scene} sceneName={label} onChange={(events) => saveScene(scene.id, { events })} />
-              )}
-              <div className="sceneCard__row">
-                {isCurrent
-                  ? <span className="sceneCard__now">{live?.runningSince === null ? "In pausa" : "In corso"}</span>
-                  : <button className="btn" onClick={() => go(scene.id)}>{scene.done ? <Check size={16} /> : <Play size={16} />} {scene.done ? "Riapri" : "Vai qui"}</button>}
-                <span className="sceneCard__tools">
-                  <button className="btn" aria-label={`Sposta su: ${label}`} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
-                  <button className="btn" aria-label={`Sposta giù: ${label}`} disabled={i === plan.scenes.length - 1} onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
-                  <button
-                    className="btn"
-                    aria-label={`Elimina: ${label}`}
-                    disabled={isCurrent}
-                    onClick={() => {
-                      const isEmpty = !scene.title && !scene.notes && !scene.spent && !scene.events?.length && !scene.cast?.length;
-                      if (isEmpty || window.confirm(`Eliminare "${label}"?`)) save({ scenes: plan.scenes.filter((s) => s.id !== scene.id) });
-                    }}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </span>
-              </div>
-            </li>
-          );
-        })}
+      <ol className="sceneList" style={{ gridTemplateRows: `repeat(${plan.scenes.length}, auto) 1fr` }}>
+        {plan.scenes.map((scene, i) => (
+          <SceneItem key={scene.id} planId={plan.id} campaignId={plan.campaignId} scene={scene} index={i} count={plan.scenes.length} time={sceneSpent(scene, live, now)}
+            isOpen={scene.id === openId} isCurrent={live?.sceneId === scene.id} isPaused={live?.runningSince === null} hasStarted={hasStarted}
+            // Sullo schermo largo una scena resta sempre aperta a destra dell'elenco
+            onToggle={() => setPicked(scene.id === openId && !matchMedia("(min-width: 1000px)").matches ? "" : scene.id)}
+            onChange={(changes) => saveScene(scene.id, changes)}
+            onGo={(at) => go(scene.id, at)}
+            onMove={(step) => move(i, step)}
+            onRemove={() => {
+              const isEmpty = !scene.title && !scene.notes && !scene.spent && !scene.events?.length && !scene.cast?.length;
+              if (isEmpty || window.confirm(`Eliminare "${scene.title || `scena ${i + 1}`}"?`)) {
+                save({ scenes: plan.scenes.filter((x) => x.id !== scene.id) });
+                setPicked(null);
+              }
+            }} />
+        ))}
       </ol>
-      <button className="btn addScene" onClick={() => save({ scenes: [...plan.scenes, newScene()] })}><Plus size={16} /> Aggiungi scena</button>
+      <button className="btn addScene" onClick={addScene}><Plus size={16} /> Aggiungi scena</button>
+
+      <TimerForm />
 
       {hasStarted && <SessionRecap plan={plan} />}
 
